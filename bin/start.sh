@@ -147,7 +147,13 @@ start_parcel() {
   local port="$2"
   local hmr_host="$3"
   local pid_var="$4"
-  local -a args=(serve --host 0.0.0.0 --port "$port" --hmr-host "$hmr_host" --hmr-port "$port")
+  # Ignore package.json / lockfile so version bumps don't full-reload the session.
+  # Restart Parcel after real dep/script changes.
+  local -a args=(
+    serve --host 0.0.0.0 --port "$port"
+    --hmr-host "$hmr_host" --hmr-port "$port"
+    --watch-ignore package.json pnpm-lock.yaml
+  )
   if [ "$scheme" = https ]; then
     args+=(--https)
   fi

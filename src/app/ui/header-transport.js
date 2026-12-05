@@ -3,7 +3,45 @@ import { dispatch } from 'iblokz-state';
 import { patch } from '../state';
 import { sessionTogglePlay, sessionStop, anySessionActivity } from '../state/transport';
 
-const clampBpm = (value) => Math.min(300, Math.max(40, value || 120));
+const BPM_MIN = 40;
+const BPM_MAX = 300;
+const BPM_DEBOUNCE_MS = 400;
+
+const clampBpm = (value) => Math.min(BPM_MAX, Math.max(BPM_MIN, value));
+
+let bpmCommitTimer = null;
+
+const clearBpmTimer = () => {
+  if (bpmCommitTimer != null) {
+    clearTimeout(bpmCommitTimer);
+    bpmCommitTimer = null;
+  }
+};
+
+const commitBpm = (raw) => {
+  const trimmed = String(raw ?? '').trim();
+  if (trimmed === '') return false;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n)) return false;
+  dispatch(patch(['transport', 'bpm'], clampBpm(n)));
+  return true;
+};
+
+const scheduleBpm = (raw) => {
+  clearBpmTimer();
+  bpmCommitTimer = setTimeout(() => {
+    bpmCommitTimer = null;
+    commitBpm(raw);
+  }, BPM_DEBOUNCE_MS);
+};
+
+const flushBpm = (raw, fallback) => {
+  clearBpmTimer();
+  if (!commitBpm(raw) && fallback != null) {
+    return String(fallback);
+  }
+  return null;
+};
 
 export default (state) => {
   const { playing, bpm } = state.transport ?? {};
@@ -43,14 +81,38 @@ export default (state) => {
       input({
         props: {
           type: 'number',
-          min: 40,
-          max: 300,
+          min: BPM_MIN,
+          max: BPM_MAX,
           step: 1,
-          value: tempo,
           'aria-label': 'Tempo in BPM',
         },
+        hook: {
+          insert: (vnode) => {
+            vnode.elm.value = String(tempo);
+          },
+          update: (_old, vnode) => {
+            const el = vnode.elm;
+            if (document.activeElement !== el) {
+              el.value = String(tempo);
+            }
+          },
+        },
         on: {
-          input: (ev) => dispatch(patch(['transport', 'bpm'], clampBpm(Number(ev.target.value)))),
+          input: (ev) => scheduleBpm(ev.target.value),
+          change: (ev) => {
+            const restored = flushBpm(ev.target.value, tempo);
+            if (restored != null) ev.target.value = restored;
+          },
+          blur: (ev) => {
+            const restored = flushBpm(ev.target.value, tempo);
+            if (restored != null) ev.target.value = restored;
+          },
+          keydown: (ev) => {
+            if (ev.key !== 'Enter') return;
+            const restored = flushBpm(ev.target.value, tempo);
+            if (restored != null) ev.target.value = restored;
+            ev.target.blur();
+          },
         },
       }),
     ]),

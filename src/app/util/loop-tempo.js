@@ -1,3 +1,6 @@
+import { quantizeTargetSeconds, trimPadBuffer } from './loop-quantize';
+import { barSeconds } from './transport-clock';
+
 /** Assumed BPM for library loops and legacy slots without sourceBpm. */
 export const DEFAULT_LOOP_SOURCE_BPM = 120;
 
@@ -14,6 +17,32 @@ export const loopPlaybackDuration = (sourceDuration, sourceBpm, transport) => {
   const rate = loopPlaybackRate(sourceBpm, transport);
   if (!rate) return sourceDuration;
   return sourceDuration / rate;
+};
+
+/**
+ * Fit a library sample into a slot: quantize to whole bars at the loop's
+ * source BPM, then derive session duration via tempo stretch. Do not trim to
+ * the session bar first — that pads silence (e.g. half a bar at 60 vs a 120
+ * loop) and double-applies stretch when sourceBpm stays at 120.
+ */
+export const fitLibraryLoopToSlot = (
+  audioCtx,
+  buffer,
+  transport,
+  sourceBpm = DEFAULT_LOOP_SOURCE_BPM,
+) => {
+  const bpm = sourceBpm ?? DEFAULT_LOOP_SOURCE_BPM;
+  const sourceBar = barSeconds({ ...(transport ?? {}), bpm });
+  const trimmed = trimPadBuffer(
+    audioCtx,
+    buffer,
+    quantizeTargetSeconds(buffer.duration, sourceBar),
+  );
+  return {
+    buffer: trimmed,
+    sourceBpm: bpm,
+    duration: loopPlaybackDuration(trimmed.duration, bpm, transport),
+  };
 };
 
 export const slotSourceBpm = (slot, layerIndex = 0) =>

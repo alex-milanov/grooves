@@ -100,3 +100,62 @@ export const trimPadBuffer = (ctx, buffer, targetSeconds, leadPadSeconds = 0, sk
 
   return out;
 };
+
+/** First sample index in [from, to) with |sample| ≥ threshold; -1 if none. */
+export const firstSignalSample = (buffer, fromSample = 0, toSample = buffer?.length ?? 0, threshold = 0.02) => {
+  if (!buffer?.length) return -1;
+  const start = Math.max(0, Math.min(buffer.length, fromSample | 0));
+  const end = Math.max(start, Math.min(buffer.length, toSample | 0));
+  const channels = buffer.numberOfChannels || 1;
+  for (let i = start; i < end; i++) {
+    for (let ch = 0; ch < channels; ch++) {
+      if (Math.abs(buffer.getChannelData(ch)[i]) >= threshold) return i;
+    }
+  }
+  return -1;
+};
+
+/**
+ * Copy pre-cycle pickup (signal captured before beat 1) onto the end of the
+ * finished loop — last cycle when the take is multiple bars. Silent pre-roll
+ * is left alone so a clean count-in does not rewrite the tail.
+ */
+export const wrapPreCyclePickup = (
+  ctx,
+  loopBuffer,
+  rawBuffer,
+  { skipSeconds = 0, preRollSeconds = 0, threshold = 0.02 } = {},
+) => {
+  if (!loopBuffer?.length || !rawBuffer?.length) return loopBuffer;
+  const sr = rawBuffer.sampleRate;
+  if (!sr || !Number.isFinite(sr)) return loopBuffer;
+
+  const skipSamples = Math.max(0, Math.round((Number(skipSeconds) || 0) * sr));
+  const preSamples = Math.max(0, Math.round((Number(preRollSeconds) || 0) * sr));
+  if (preSamples <= 0) return loopBuffer;
+
+  const preStart = Math.max(0, Math.min(rawBuffer.length, skipSamples));
+  const preEnd = Math.max(preStart, Math.min(rawBuffer.length, skipSamples + preSamples));
+  if (preEnd <= preStart) return loopBuffer;
+
+  const first = firstSignalSample(rawBuffer, preStart, preEnd, threshold);
+  if (first < 0) return loopBuffer;
+
+  const pickupSamples = preEnd - first;
+  const copySamples = Math.min(pickupSamples, loopBuffer.length);
+  if (copySamples <= 0) return loopBuffer;
+
+  // Tail of the pickup (closest to beat 1) lands on the end of the last cycle.
+  const srcStart = preEnd - copySamples;
+  const destStart = loopBuffer.length - copySamples;
+  const channels = Math.max(1, loopBuffer.numberOfChannels || 1);
+  const out = ctx.createBuffer(channels, loopBuffer.length, loopBuffer.sampleRate);
+
+  for (let ch = 0; ch < channels; ch++) {
+    const dst = out.getChannelData(ch);
+    dst.set(loopBuffer.getChannelData(ch));
+    const srcCh = Math.min(ch, (rawBuffer.numberOfChannels || 1) - 1);
+    dst.set(rawBuffer.getChannelData(srcCh).subarray(srcStart, srcStart + copySamples), destStart);
+  }
+  return out;
+};

@@ -33,10 +33,8 @@ import {
 } from '../state/transport';
 import {
   assignLoopSample,
-  DEFAULT_LOOP_SOURCE_BPM,
   LOOPS_SLOT_COUNT,
   loopBufferKey,
-  loopPlaybackDuration,
   patchSlotParam,
   selectLoopSlot,
   slotClear,
@@ -53,8 +51,7 @@ import {
   SAMPLES_SECTION,
   stepLibraryFocus,
 } from '../util/library';
-import { quantizeTargetSeconds, trimPadBuffer } from '../util/loop-quantize';
-import { barSeconds } from '../util/transport-clock';
+import { fitLibraryLoopToSlot } from '../util/loop-tempo';
 import { init as midiInit, parseMidiMsg } from '../util/midi';
 import { context, play, resume, samples, whenRunning } from './audio';
 import { getDrumsRecordTiming } from './sequencer';
@@ -201,15 +198,13 @@ const assignLoopFromLibrary = (slotIndex, kit, sample) => {
     return;
   }
   dispatch((s) => {
-    const targetSeconds = quantizeTargetSeconds(buffer.duration, barSeconds(s.transport));
-    const trimmed = trimPadBuffer(context, buffer, targetSeconds);
+    const fitted = fitLibraryLoopToSlot(context, buffer, s.transport);
     const key = loopBufferKey(slotIndex, 0);
-    samples.set(key, trimmed);
-    const duration = loopPlaybackDuration(trimmed.duration, DEFAULT_LOOP_SOURCE_BPM, s.transport);
+    samples.set(key, fitted.buffer);
     return assignLoopSample(slotIndex, {
       bufferKey: key,
-      sourceBpm: DEFAULT_LOOP_SOURCE_BPM,
-      duration,
+      sourceBpm: fitted.sourceBpm,
+      duration: fitted.duration,
       kit,
       sample,
     })(s);

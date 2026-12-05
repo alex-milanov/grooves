@@ -16,7 +16,11 @@ import {
   listInputDevices,
   samples,
 } from './audio';
-import { quantizeTargetSeconds, trimPadBuffer } from '../util/loop-quantize';
+import {
+  quantizeTargetSeconds,
+  trimPadBuffer,
+  wrapPreCyclePickup,
+} from '../util/loop-quantize';
 import { barSeconds } from '../util/transport-clock';
 import { slotPlaySchedule } from '../util/loop-record-schedule';
 import { slotPlaybackTiming } from '../util/loop-playback-timing';
@@ -185,6 +189,7 @@ const finishRecording = async (
   blob,
   fixedDuration = null,
   leadPadSeconds = 0,
+  preRollSeconds = 0,
 ) => {
   const slotAtStart = getLoopSlot(state, slotIndex);
   try {
@@ -197,20 +202,36 @@ const finishRecording = async (
     // Align to the transport grid using Web Audio's reported monitor latency only
     // (baseLatency + outputLatency). No silence chopping.
     const skipSeconds = getRecordLatencyCompensation();
-    const leadPad = fixedDuration != null ? 0 : Math.max(0, leadPadSeconds);
-    const measured = Math.max(0, (raw.duration || 0) - skipSeconds) + leadPad;
+    const preRoll = Math.max(0, Number(preRollSeconds) || 0);
+    // Late punch-in pads the head; pre-roll capture replaces that path.
+    const leadPad =
+      fixedDuration != null || preRoll > 0 ? 0 : Math.max(0, leadPadSeconds);
+    // Quantize from the musical take (after pre-roll), so multi-bar length stays correct.
+    const measured =
+      Math.max(0, (raw.duration || 0) - skipSeconds - preRoll) + leadPad;
     const targetSeconds =
       Number.isFinite(fixedDuration) && fixedDuration > 0
         ? fixedDuration
         : quantizeTargetSeconds(measured, bar);
-    const trimmed = trimPadBuffer(context, raw, targetSeconds, leadPad, skipSeconds);
+    const trimmed = trimPadBuffer(
+      context,
+      raw,
+      targetSeconds,
+      leadPad,
+      skipSeconds + preRoll,
+    );
+    // Pickup before beat 1 → end of the last cycle (1..N bars).
+    const loopBuffer = wrapPreCyclePickup(context, trimmed, raw, {
+      skipSeconds,
+      preRollSeconds: preRoll,
+    });
     // Prefer arm snapshot; fall back to fixedDuration (overdub always passes loop length).
     const isOverdub =
       slotAtStart?.process === 'overdub' ||
       (Number.isFinite(fixedDuration) && fixedDuration > 0 && (slotAtStart?.bufferKeys?.length ?? 0) > 0);
     const layerIndex = isOverdub ? (slotAtStart?.bufferKeys?.length ?? 0) : 0;
     const key = loopBufferKey(slotIndex, layerIndex);
-    samples.set(key, trimmed);
+    samples.set(key, loopBuffer);
     const recordBpm = transport?.bpm ?? DEFAULT_LOOP_SOURCE_BPM;
 
     let skipPlaybackStart = false;
@@ -239,7 +260,7 @@ const finishRecording = async (
       const primaryBuffer = samples.get(keys[0]);
       const duration = primaryBuffer
         ? loopPlaybackDuration(primaryBuffer.duration, slotSourceBpm({ sourceBpms }, 0), s.transport)
-        : loopPlaybackDuration(trimmed.duration, recordBpm, s.transport);
+        : loopPlaybackDuration(loopBuffer.duration, recordBpm, s.transport);
 
       return patchLoopSlot(s, slotIndex, {
         bufferKeys: keys,
@@ -331,38 +352,64 @@ const beginRecording = async (state, slotIndex) => {
       (state$Ref?.getValue() ?? state).settings?.recording?.inputGainDb ?? 0,
     );
     const recorder = createRecorder(stream, { gain, channels });
-    const startAt =
-      origin != null && origin > context.currentTime + 0.001 ? origin : context.currentTime;
-    const delayMs = Math.max(0, (startAt - context.currentTime) * 1000);
+    const now = context.currentTime;
+    const waitForOrigin = origin != null && origin > now + 0.001;
     const isOverdub = live.process === 'overdub';
     const overdubSeconds =
       isOverdub && Number.isFinite(live.duration) && live.duration > 0 ? live.duration : 0;
     let leadPadSeconds = 0;
+    let preRollSeconds = 0;
     let autoStopId = 0;
-    const timeoutId = setTimeout(() => {
-      const active = activeRecords.get(slotIndex);
-      if (!active || active.recorder !== recorder) return;
-      const actualStart = context.currentTime;
-      leadPadSeconds =
-        origin != null && actualStart > origin + 0.001 ? actualStart - origin : 0;
+    let timeoutId = 0;
+
+    const scheduleOverdubStop = (fromTime) => {
+      if (overdubSeconds <= 0) return 0;
+      // Pre-roll: stop at origin + length. Late punch-in: length from actual start.
+      const stopAt =
+        waitForOrigin && origin != null
+          ? origin + overdubSeconds
+          : fromTime + overdubSeconds;
+      return setTimeout(() => {
+        const cur = activeRecords.get(slotIndex);
+        if (cur?.recorder === recorder) cur.recorder.stop();
+      }, Math.max(0, (stopAt - context.currentTime) * 1000));
+    };
+
+    if (waitForOrigin) {
+      // Capture during pre/count-in so pickups before beat 1 can wrap onto
+      // the end of the last cycle (takes may be multiple bars).
       try {
         recorder.start();
       } catch (err) {
         console.warn('MediaRecorder.start failed:', err);
         return;
       }
-      // Schedule stop only after start — same-delay autoStop was settling an empty blob.
-      if (overdubSeconds > 0) {
-        autoStopId = setTimeout(() => {
-          const cur = activeRecords.get(slotIndex);
-          if (cur?.recorder === recorder) cur.recorder.stop();
-        }, overdubSeconds * 1000);
+      preRollSeconds = origin - now;
+      autoStopId = scheduleOverdubStop(now);
+      activeRecords.set(slotIndex, { recorder, timeoutId: 0, autoStopId });
+    } else {
+      const startAt = origin != null ? Math.max(origin, now) : now;
+      const delayMs = Math.max(0, (startAt - now) * 1000);
+      timeoutId = setTimeout(() => {
+        const active = activeRecords.get(slotIndex);
+        if (!active || active.recorder !== recorder) return;
+        const actualStart = context.currentTime;
+        leadPadSeconds =
+          origin != null && actualStart > origin + 0.001 ? actualStart - origin : 0;
+        try {
+          recorder.start();
+        } catch (err) {
+          console.warn('MediaRecorder.start failed:', err);
+          return;
+        }
+        // Schedule stop only after start — same-delay autoStop was settling an empty blob.
+        autoStopId = scheduleOverdubStop(actualStart);
         const cur = activeRecords.get(slotIndex);
         if (cur) cur.autoStopId = autoStopId;
-      }
-    }, delayMs);
+      }, delayMs);
 
-    activeRecords.set(slotIndex, { recorder, timeoutId, autoStopId: 0 });
+      activeRecords.set(slotIndex, { recorder, timeoutId, autoStopId: 0 });
+    }
 
     recorder.stopped.then((blob) => {
       stopBarClicks();
@@ -373,7 +420,9 @@ const beginRecording = async (state, slotIndex) => {
       activeRecords.delete(slotIndex);
       if (discard || !blob?.size) return;
       const fixed = overdubSeconds > 0 ? overdubSeconds : null;
-      finishRecording(state, slotIndex, blob, fixed, leadPadSeconds).catch(console.warn);
+      finishRecording(state, slotIndex, blob, fixed, leadPadSeconds, preRollSeconds).catch(
+        console.warn,
+      );
     });
   } catch (err) {
     console.warn('loop record failed:', err);

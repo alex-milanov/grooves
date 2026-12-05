@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
+### Added
+
+- Loop record pre-roll pickup: capture during count-in/pre-buffer and wrap early signal onto the end of the last cycle (multi-bar takes)
+
+### Fixed
+
+- BPM transport input: debounce commits so typing is not clamped mid-edit
+- Library loop assign: quantize at source BPM and tempo-stretch into the session bar (no half-cycle silence pad)
+
+### Changed
+
+- Parcel serve ignores `package.json` / `pnpm-lock.yaml` watches so version bumps don’t full-reload the session (restart after real dep changes)
+
 ## [0.7.0] - 2026-12-05
 
 ### Added
@@ -115,7 +130,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Scaffolding and theme experiments from 2026-03 through 2026-05 preceded this cut
 
-[Unreleased]: https://github.com/alex-milanov/grooves/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/alex-milanov/grooves/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/alex-milanov/grooves/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/alex-milanov/grooves/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/alex-milanov/grooves/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/alex-milanov/grooves/compare/v0.4.0...v0.5.0

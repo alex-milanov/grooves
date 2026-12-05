@@ -10,14 +10,11 @@ import { assignRowSample } from '../../state/sequencer';
 import { getDrumsRows, rowSample } from '../../state/drums';
 import {
   assignLoopSample,
-  DEFAULT_LOOP_SOURCE_BPM,
   getLoopSlot,
   loopBufferKey,
-  loopPlaybackDuration,
 } from '../../state/loops';
+import { fitLibraryLoopToSlot } from '../../util/loop-tempo';
 import { context, samples } from '../../services/audio';
-import { quantizeTargetSeconds, trimPadBuffer } from '../../util/loop-quantize';
-import { barSeconds } from '../../util/transport-clock';
 
 const isAssignedDrumSample = (state, kit, sample) =>
   getDrumsRows(state).some((row) => {
@@ -32,15 +29,13 @@ const assignSampleToLoopSlot = (slotIndex, kit, sample) => {
       console.warn('loop sample not loaded:', kit, sample);
       return s;
     }
-    const targetSeconds = quantizeTargetSeconds(buffer.duration, barSeconds(s.transport));
-    const trimmed = trimPadBuffer(context, buffer, targetSeconds);
+    const fitted = fitLibraryLoopToSlot(context, buffer, s.transport);
     const key = loopBufferKey(slotIndex, 0);
-    samples.set(key, trimmed);
-    const duration = loopPlaybackDuration(trimmed.duration, DEFAULT_LOOP_SOURCE_BPM, s.transport);
+    samples.set(key, fitted.buffer);
     return assignLoopSample(slotIndex, {
       bufferKey: key,
-      sourceBpm: DEFAULT_LOOP_SOURCE_BPM,
-      duration,
+      sourceBpm: fitted.sourceBpm,
+      duration: fitted.duration,
       kit,
       sample,
     })(s);
