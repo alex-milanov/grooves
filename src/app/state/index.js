@@ -28,11 +28,13 @@ export const initial = {
       currentBar: 0,
       cuedBar: null,
       deleteArmedBar: null,
+      deleteArmedRow: null,
       measuresExpanded: false,
       panels: { library: false, settings: false },
     },
     loops: {
       selectedSlot: null,
+      deleteArmedSlot: null,
       panels: { library: false, settings: false },
       inputDevices: [],
     },

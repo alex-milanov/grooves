@@ -4,13 +4,19 @@ import { slotPlayRecProgress } from '../../../util/loop-progress';
 import { slotTempoPulseEnabled, slotTempoPulseTransform } from '../../../util/loop-pulse';
 import { anyLoopSlotActive } from '../../../state/transport';
 import {
+  addLoopSlot,
+  armDeleteLoopSlot,
+  clearDeleteArmedSlot,
   deselectLoopSlot,
   getLoopSlot,
   getLoopsTrack,
+  LOOPS_SLOT_MAX,
   loopsClearAll,
+  loopsSlotCount,
   loopsStopAll,
   loopsTogglePlay,
   openLoopLibraryPanel,
+  removeLoopSlot,
   selectLoopSlot,
   setLoopsInput,
   slotClear,
@@ -30,8 +36,37 @@ import {
 import dropdown, { caret } from '../../components/dropdown';
 import inputLevel from '../../components/input-level';
 
-const SLOT_COUNT = 4;
+const LONG_PRESS_MS = 450;
+
 let slotClickTimer = null;
+let holdTimer = null;
+let holdSlot = null;
+let holdFired = false;
+
+const clearHoldTimer = () => {
+  if (holdTimer) {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+  }
+  holdSlot = null;
+};
+
+const startHold = (index) => {
+  clearHoldTimer();
+  holdFired = false;
+  holdSlot = index;
+  holdTimer = setTimeout(() => {
+    holdTimer = null;
+    if (holdSlot === index) {
+      holdFired = true;
+      dispatch(armDeleteLoopSlot(index));
+    }
+  }, LONG_PRESS_MS);
+};
+
+const endHold = () => {
+  clearHoldTimer();
+};
 
 const clearSlotClickTimer = () => {
   if (slotClickTimer) {
@@ -41,16 +76,26 @@ const clearSlotClickTimer = () => {
 };
 
 const onSlotClick = (index, ev) => {
+  if (holdFired) {
+    holdFired = false;
+    ev.preventDefault();
+    ev.stopPropagation();
+    return;
+  }
   if (ev.detail > 1) return;
   clearSlotClickTimer();
 
   let deferDeselect = false;
   dispatch((s) => {
-    if (s.ui?.loops?.selectedSlot !== index) {
-      return selectLoopSlot(index)(s);
+    let next = s;
+    if (s.ui?.loops?.deleteArmedSlot != null && s.ui.loops.deleteArmedSlot !== index) {
+      next = clearDeleteArmedSlot(next);
+    }
+    if (next.ui?.loops?.selectedSlot !== index) {
+      return selectLoopSlot(index)(next);
     }
     deferDeselect = true;
-    return s;
+    return next;
   });
 
   if (deferDeselect) {
@@ -69,6 +114,7 @@ const onSlotClick = (index, ev) => {
 const onSlotDblClick = (index, ev) => {
   ev.preventDefault();
   clearSlotClickTimer();
+  dispatch(clearDeleteArmedSlot);
   dispatch(openLoopLibraryPanel(index));
 };
 
@@ -76,6 +122,8 @@ const slotStrip = (state, index) => {
   const slot = getLoopSlot(state, index);
   const process = slot?.process ?? 'empty';
   const selectedSlot = state.ui?.loops?.selectedSlot;
+  const deleteArmed = state.ui?.loops?.deleteArmedSlot === index;
+  const canDelete = loopsSlotCount(state) > 1;
   const panels = state.ui?.loops?.panels ?? {};
   const isSelected = selectedSlot === index;
   const { pct: pgPercentage, countIn } = slotPlayRecProgress(state, slot);
@@ -85,29 +133,67 @@ const slotStrip = (state, index) => {
   const slotLabel = slot?.sample || `Slot ${index + 1}`;
 
   return div(`.loop-slot[data-slot="${index}"]`, [
-    button(
-      '.loop-slot-select',
+    div(
+      '.loop-slot-select-field',
       {
         class: {
-          active: isSelected,
+          // Delete-arm is not a select — keep select chrome off while armed.
+          active: isSelected && !deleteArmed,
           assigned: hasContent,
-          'panel-library': isSelected && panels.library,
-          'panel-settings': isSelected && panels.settings,
-        },
-        props: {
-          type: 'button',
-          title: slot?.sample
-            ? slot.sample
-            : isSelected
-              ? 'Click: deselect · Double-click: toggle library'
-              : 'Click: select · Double-click: library',
-        },
-        on: {
-          click: (ev) => onSlotClick(index, ev),
-          dblclick: (ev) => onSlotDblClick(index, ev),
+          'delete-armed': deleteArmed,
+          'panel-library': isSelected && !deleteArmed && panels.library,
+          'panel-settings': isSelected && !deleteArmed && panels.settings,
         },
       },
-      slotLabel,
+      [
+        button(
+          '.loop-slot-select',
+          {
+            props: {
+              type: 'button',
+              title: slot?.sample
+                ? `${slot.sample} · Hold: delete`
+                : isSelected
+                  ? 'Click: deselect · Double-click: library · Hold: delete'
+                  : 'Click: select · Double-click: library · Hold: delete',
+            },
+            on: {
+              pointerdown: (ev) => {
+                if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+                if (!canDelete) return;
+                startHold(index);
+              },
+              pointerup: endHold,
+              pointerleave: endHold,
+              pointercancel: endHold,
+              click: (ev) => onSlotClick(index, ev),
+              dblclick: (ev) => onSlotDblClick(index, ev),
+              contextmenu: (ev) => ev.preventDefault(),
+            },
+          },
+          slotLabel,
+        ),
+        deleteArmed
+          ? button(
+              '.loop-slot-delete',
+              {
+                props: {
+                  type: 'button',
+                  title: `Delete slot ${index + 1}`,
+                  'aria-label': `Delete slot ${index + 1}`,
+                },
+                on: {
+                  click: (ev) => {
+                    ev.stopPropagation();
+                    clearSlotClickTimer();
+                    dispatch(removeLoopSlot(index));
+                  },
+                },
+              },
+              [i('.fa.fa-trash-o')],
+            )
+          : null,
+      ],
     ),
     button(
       '.play-rec',
@@ -304,9 +390,32 @@ export default (state) => {
         [span('.loops-channels-label', inputMono ? 'M' : 'S')],
       ),
     ]),
-    div(
-      '.loop-slots',
-      Array.from({ length: SLOT_COUNT }, (_, i) => slotStrip(state, i)),
-    ),
+    div('.loop-slots', [
+      ...Array.from({ length: loopsSlotCount(state) }, (_, i) => slotStrip(state, i)),
+      loopsSlotCount(state) < LOOPS_SLOT_MAX
+        ? div('.loop-slot.ghost-add', [
+            button(
+              '.loop-slot-select.loop-slot-add',
+              {
+                props: {
+                  type: 'button',
+                  title: 'Add slot',
+                  'aria-label': 'Add loop slot',
+                },
+                on: {
+                click: () =>
+                  dispatch((s) => {
+                    const cleared = clearDeleteArmedSlot(s);
+                    const next = addLoopSlot(cleared);
+                    const index = loopsSlotCount(next) - 1;
+                    return index >= 0 ? selectLoopSlot(index)(next) : next;
+                  }),
+                },
+              },
+              '+',
+            ),
+          ])
+        : null,
+    ]),
   ]);
 };

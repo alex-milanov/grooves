@@ -34,6 +34,7 @@ import {
   getLoopSlot,
   loopBufferKey,
   LOOPS_SLOT_COUNT,
+  LOOPS_SLOT_MAX,
   LOOPS_TRACK_ID,
   mapLoopSlots,
   patchLoopSlot,
@@ -571,7 +572,7 @@ const clearLoopsTrackStopPending = () =>
   }));
 
 const stopAllSlots = () => {
-  for (let i = 0; i < LOOPS_SLOT_COUNT; i++) {
+  for (let i = 0; i < LOOPS_SLOT_MAX; i++) {
     cancelPendingRecord(i);
     stopSlotSources(i);
   }
@@ -672,7 +673,8 @@ export const start = ({ state$ }) => {
       }),
   );
 
-  for (let i = 0; i < LOOPS_SLOT_COUNT; i++) {
+  // Watch up to MAX so ghost “+” slots get process/hot-swap handlers without restart.
+  for (let i = 0; i < LOOPS_SLOT_MAX; i++) {
     const slotIndex = i;
     subs.push(
       state$
@@ -777,7 +779,8 @@ export const start = ({ state$ }) => {
               ),
             }
           : state;
-        for (let i = 0; i < LOOPS_SLOT_COUNT; i++) {
+        const slotN = getLoopsTrack(s)?.loop?.slots?.length ?? LOOPS_SLOT_COUNT;
+        for (let i = 0; i < slotN; i++) {
           const slot = getLoopSlot(s, i);
           if (slot?.process === 'play' && slotHasContent(slot)) {
             startSlotPlayback(s, i, context.currentTime);

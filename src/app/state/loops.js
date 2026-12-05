@@ -3,8 +3,14 @@ import { ensureLibrarySection, libraryForAssignment, LOOPS_SECTION } from '../ut
 import { DEFAULT_LOOP_SOURCE_BPM, loopPlaybackDuration } from '../util/loop-tempo';
 import { emptySlotRecordSchedule, slotPlaySchedule } from '../util/loop-record-schedule';
 import { nextSlotCycleTime } from '../util/transport-clock';
+import { routingForTracks } from '../util/routing';
+import { getDrumsRows } from './drums';
+
 export const LOOPS_TRACK_ID = 'trk-loops';
+/** Default / boot slot count. */
 export const LOOPS_SLOT_COUNT = 4;
+/** Soft cap for ghost “+” adds (service watches this many indices). */
+export const LOOPS_SLOT_MAX = 8;
 
 const defaultPanels = () => ({ library: false, settings: false });
 
@@ -25,6 +31,8 @@ export const createEmptySlot = (index) => ({
   layers: 0,
   duration: 0,
   bufferKeys: [],
+  kit: null,
+  sample: null,
   params: {
     ...DEFAULT_SLOT_PARAMS,
     vcf: { ...DEFAULT_SLOT_PARAMS.vcf },
@@ -110,7 +118,40 @@ export const patchLoopsMixer = (state, patch) => ({
   ),
 });
 
-export const loopsSlotIndices = () => Array.from({ length: LOOPS_SLOT_COUNT }, (_, i) => i);
+export const loopsSlotCount = (state) =>
+  getLoopsTrack(state)?.loop?.slots?.length ?? LOOPS_SLOT_COUNT;
+
+export const loopsSlotIndices = (state) =>
+  Array.from({ length: loopsSlotCount(state) }, (_, i) => i);
+
+/** Append an empty loop slot and heal routing (no-op at LOOPS_SLOT_MAX). */
+export const addLoopSlot = (state) => {
+  const slots = getLoopsTrack(state)?.loop?.slots ?? [];
+  if (slots.length >= LOOPS_SLOT_MAX) return state;
+  const index = slots.length;
+  const next = patchLoopsTrack(state, {
+    slots: [...slots, createEmptySlot(index)],
+  });
+  return {
+    ...next,
+    routing: routingForTracks(getDrumsRows(next).length, index + 1, state.routing),
+    ui: {
+      ...state.ui,
+      loops: { ...state.ui?.loops, deleteArmedSlot: null },
+    },
+  };
+};
+
+export const clearDeleteArmedSlot = (state) =>
+  state.ui?.loops?.deleteArmedSlot == null
+    ? state
+    : {
+        ...state,
+        ui: {
+          ...state.ui,
+          loops: { ...state.ui.loops, deleteArmedSlot: null },
+        },
+      };
 
 // —— UI selection / panels (pure) ——
 
@@ -139,6 +180,10 @@ export const selectLoopSlot = (slotIndex) => (state) => ({
     loops: {
       ...state.ui.loops,
       selectedSlot: slotIndex,
+      deleteArmedSlot:
+        state.ui?.loops?.deleteArmedSlot === slotIndex
+          ? state.ui.loops.deleteArmedSlot
+          : null,
       panels: panelsForSlotSelection(state, slotIndex),
     },
   },
@@ -152,10 +197,67 @@ export const deselectLoopSlot = (state) => ({
     loops: {
       ...state.ui.loops,
       selectedSlot: null,
+      deleteArmedSlot: null,
       panels: defaultPanels(),
     },
   },
 });
+
+/** Long-press toggles the inset delete affordance (no-op at one slot). */
+export const armDeleteLoopSlot = (slotIndex) => (state) => {
+  if (loopsSlotCount(state) <= 1) return state;
+  if (slotIndex < 0 || slotIndex >= loopsSlotCount(state)) return state;
+  if (state.ui?.loops?.deleteArmedSlot === slotIndex) {
+    return clearDeleteArmedSlot(state);
+  }
+  // Select without opening library/settings.
+  return {
+    ...state,
+    ui: {
+      ...state.ui,
+      loops: {
+        ...state.ui.loops,
+        selectedSlot: slotIndex,
+        deleteArmedSlot: slotIndex,
+        panels: defaultPanels(),
+      },
+    },
+  };
+};
+
+/** Remove one loop slot (keeps at least one); heal routing + selection. */
+export const removeLoopSlot = (slotIndex) => (state) => {
+  const slots = [...(getLoopsTrack(state)?.loop?.slots ?? [])];
+  if (slots.length <= 1) return state;
+  if (slotIndex < 0 || slotIndex >= slots.length) return state;
+
+  slots.splice(slotIndex, 1);
+  const reindexed = slots.map((slot, i) => ({ ...slot, id: `slot-${i}` }));
+  let next = patchLoopsTrack(state, { slots: reindexed });
+  next = {
+    ...next,
+    routing: routingForTracks(getDrumsRows(next).length, reindexed.length, state.routing),
+  };
+
+  let selectedSlot = next.ui?.loops?.selectedSlot;
+  if (selectedSlot === slotIndex) selectedSlot = null;
+  else if (selectedSlot != null && selectedSlot > slotIndex) selectedSlot -= 1;
+
+  return {
+    ...next,
+    ui: {
+      ...next.ui,
+      loops: {
+        ...next.ui.loops,
+        selectedSlot,
+        deleteArmedSlot: null,
+        panels: selectedSlot == null ? defaultPanels() : panelsForSlotSelection(next, selectedSlot),
+      },
+    },
+    library:
+      selectedSlot == null ? next.library : librarySelectionForSlot(next, selectedSlot),
+  };
+};
 
 export const toggleLoopPanel = (panel) => (state) => {
   let next = state;

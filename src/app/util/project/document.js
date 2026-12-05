@@ -166,6 +166,7 @@ const serializeUi = (ui = {}) => ({
   },
   loops: {
     selectedSlot: null,
+    deleteArmedSlot: null,
     panels: { library: false, settings: false },
   },
 });
@@ -450,12 +451,14 @@ export const applyProjectDocument = (doc) => (state) => {
         currentBar: uiDoc.drums?.currentBar ?? 0,
         cuedBar: null,
         deleteArmedBar: null,
+        deleteArmedRow: null,
         measuresExpanded: !!uiDoc.drums?.measuresExpanded,
         panels: { library: false, settings: false },
       },
       loops: {
         ...state.ui?.loops,
         selectedSlot: null,
+        deleteArmedSlot: null,
         panels: { library: false, settings: false },
       },
     },

@@ -5,6 +5,7 @@ import {
   getDrumRow,
   getDrumsRows,
   hasRowSample,
+  mapDrumsTrack,
   rowSample,
   setDrumsRowCount,
 } from './drums';
@@ -58,6 +59,8 @@ const librarySelectionForRow = (state, row) =>
 export const selectRow = (row) => (state) => ({
   ...patchDrumsUi(state, {
     selectedRow: row,
+    deleteArmedRow:
+      drumsUi(state).deleteArmedRow === row ? drumsUi(state).deleteArmedRow : null,
     panels: panelsForSelection(state, row),
   }),
   library: librarySelectionForRow(state, row),
@@ -66,8 +69,76 @@ export const selectRow = (row) => (state) => ({
 export const deselectRow = (state) =>
   patchDrumsUi(state, {
     selectedRow: null,
+    deleteArmedRow: null,
     panels: defaultPanels(),
   });
+
+export const clearDeleteArmedRow = (state) =>
+  drumsUi(state).deleteArmedRow == null
+    ? state
+    : patchDrumsUi(state, { deleteArmedRow: null });
+
+/** Long-press toggles inset delete on a row label (no-op at one row). */
+export const armDeleteRow = (row) => (state) => {
+  const n = getDrumsRows(state).length;
+  if (n <= 1) return state;
+  if (row < 0 || row >= n) return state;
+  if (drumsUi(state).deleteArmedRow === row) return clearDeleteArmedRow(state);
+  // Select without opening library/settings.
+  return patchDrumsUi(state, {
+    selectedRow: row,
+    deleteArmedRow: row,
+    panels: defaultPanels(),
+  });
+};
+
+/** Remove one drums row + remap measure keys (keeps at least one). */
+export const removeRow = (rowIndex) => (state) => {
+  const rows = [...getDrumsRows(state)];
+  if (rows.length <= 1) return state;
+  if (rowIndex < 0 || rowIndex >= rows.length) return state;
+
+  rows.splice(rowIndex, 1);
+  const reindexed = rows.map((row, i) => ({ ...row, id: `row-${i}` }));
+
+  const remapMeasure = (measure) => {
+    const next = {};
+    for (const [key, steps] of Object.entries(measure ?? {})) {
+      const r = Number(key);
+      if (!Number.isFinite(r) || r === rowIndex) continue;
+      next[r > rowIndex ? r - 1 : r] = steps;
+    }
+    return next;
+  };
+
+  let next = mapDrumsTrack(state, (t) => ({
+    ...t,
+    rows: reindexed,
+    pattern: {
+      ...t.pattern,
+      measures: (t.pattern?.measures ?? [{}]).map(remapMeasure),
+    },
+  }));
+
+  const loopSlots =
+    getLoopsTrack(next)?.loop?.slots?.length ||
+    countRoutingLoopSlots(state.routing) ||
+    LOOPS_SLOT_COUNT;
+  next = {
+    ...next,
+    routing: routingForTracks(reindexed.length, loopSlots, state.routing),
+  };
+
+  let selectedRow = drumsUi(next).selectedRow;
+  if (selectedRow === rowIndex) selectedRow = null;
+  else if (selectedRow != null && selectedRow > rowIndex) selectedRow -= 1;
+
+  return patchDrumsUi(next, {
+    selectedRow,
+    deleteArmedRow: null,
+    panels: selectedRow == null ? defaultPanels() : panelsForSelection(next, selectedRow),
+  });
+};
 
 export const togglePanel = (panel) => (state) => {
   let nextState = state;
@@ -151,8 +222,9 @@ export const setRowCount = (count) => (state) => {
     routing: routingForTracks(rows.length, loopSlots, state.routing),
   };
   const selected = drumsUi(withRouting).selectedRow;
+  const cleared = patchDrumsUi(withRouting, { deleteArmedRow: null });
   if (selected != null && selected >= rows.length) {
-    return patchDrumsUi(withRouting, { selectedRow: rows.length - 1 });
+    return patchDrumsUi(cleared, { selectedRow: rows.length - 1 });
   }
-  return withRouting;
+  return cleared;
 };

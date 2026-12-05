@@ -33,7 +33,7 @@ import {
 } from '../state/transport';
 import {
   assignLoopSample,
-  LOOPS_SLOT_COUNT,
+  loopsSlotCount,
   loopBufferKey,
   patchSlotParam,
   selectLoopSlot,
@@ -140,7 +140,7 @@ const runDrumHit = (state, row, { velocity } = {}) => {
 /** Prev/next selection in the active sequencer (drum row or loop slot). */
 const stepWorkspaceSelection = (state, delta) => {
   if (isLoopsWorkspace(state)) {
-    const count = LOOPS_SLOT_COUNT;
+    const count = loopsSlotCount(state);
     if (count <= 0) return;
     const cur = state.ui?.loops?.selectedSlot;
     // First action with nothing selected → land on slot 0 (ignore delta).

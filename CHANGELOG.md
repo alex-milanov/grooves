@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-05
+
+### Added
+
+- Ghost “+” to add a sequencer row (shorter dashed label) or a loop slot (⅓-width dashed Slot label, max 8)
+- Hold row/slot label ~450ms to reveal inset delete (ide / measures-strip); tap trash to remove (min 1)
+- Theme `danger` / `danger-hover` tokens for delete affordances
+
+### Fixed
+
+- Clearing a loop slot also clears its kit/sample label
+
 ## [0.11.0] - 2026-12-05
 
 ### Added
