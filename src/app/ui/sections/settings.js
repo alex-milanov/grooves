@@ -63,34 +63,33 @@ const recordingPane = (state) => {
   const inputId = getLoopsTrack(state)?.loop?.inputId ?? 'default';
   const devices = state.ui?.loops?.inputDevices ?? [];
   return div('.settings-pane.recording', [
-    div('.settings-input-source', [
-      label('.settings-field', [
-        span('.settings-field-label', 'Input source'),
-        select(
-          {
-            props: {
-              value: inputId,
-              'aria-label': 'Input source',
-            },
-            on: {
-              change: (ev) => dispatch(setLoopsInput(ev.target.value)),
-            },
+    div('.settings-recording-input', [
+      span('.settings-recording-label', 'Input'),
+      select(
+        {
+          props: {
+            value: inputId,
+            'aria-label': 'Input source',
           },
-          [
-            option({ props: { value: 'default' } }, 'Default input'),
-            ...devices.map((d) =>
-              option(
-                { props: { value: d.deviceId } },
-                d.label || `Input ${d.deviceId.slice(0, 6)}`,
-              ),
+          on: {
+            change: (ev) => dispatch(setLoopsInput(ev.target.value)),
+          },
+        },
+        [
+          option({ props: { value: 'default' } }, 'Default input'),
+          ...devices.map((d) =>
+            option(
+              { props: { value: d.deviceId } },
+              d.label || `Input ${d.deviceId.slice(0, 6)}`,
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
+      inputLevel('.settings-recording-level'),
+      div('.settings-recording-gain-row', [
+        span('.settings-recording-label', 'Gain'),
+        span('.settings-recording-gain-value', formatDb(gainDb)),
       ]),
-      inputLevel('.settings-input-level'),
-    ]),
-    label('.settings-field', [
-      span('.settings-field-label', 'Input gain'),
       input({
         props: {
           type: 'range',
@@ -102,7 +101,6 @@ const recordingPane = (state) => {
         },
         on: { input: (ev) => dispatch(setRecordingInputGainDb(Number(ev.target.value))) },
       }),
-      span('.settings-field-value', formatDb(gainDb)),
     ]),
   ]);
 };

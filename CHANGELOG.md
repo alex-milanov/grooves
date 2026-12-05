@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-05
+
+### Added
+
+- CI: pass `FS_TOKEN` secret into GitHub Pages and Android Parcel builds (xAmplR-style)
+
+### Changed
+
+- Workspace fill scale max 1.4 (was 1.2)
+- Side pane open width 17em (was 14em)
+- Settings → Recording: stacked input / meter / gain layout
+
 ## [0.10.0] - 2026-12-05
 
 ### Added

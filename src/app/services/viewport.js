@@ -16,7 +16,7 @@ let state$Ref = null;
 const PANEL_TRANSITION_FALLBACK_MS = 1000;
 const LIBRARY_RESIZE_MS = 300;
 /** Allow a modest upscale on large viewports (was capped at 1). */
-const WORKSPACE_SCALE_MAX = 1.2;
+const WORKSPACE_SCALE_MAX = 1.4;
 
 /**
  * Unscaled size of the workspace surface. Prefer the laid-out border box of
