@@ -15,6 +15,8 @@ let state$Ref = null;
 /** Safety if transitionend never fires (longer than panel CSS max-width 0.3s). */
 const PANEL_TRANSITION_FALLBACK_MS = 1000;
 const LIBRARY_RESIZE_MS = 300;
+/** Allow a modest upscale on large viewports (was capped at 1). */
+const WORKSPACE_SCALE_MAX = 1.2;
 
 /**
  * Unscaled size of the workspace surface. Prefer the laid-out border box of
@@ -55,7 +57,11 @@ const fitWorkspace = () => {
   const avail = measureAvail(wrapper);
   if (avail.width <= 0 || avail.height <= 0) return;
 
-  const scale = Math.min(1, avail.width / bounds.width, avail.height / bounds.height);
+  const scale = Math.min(
+    WORKSPACE_SCALE_MAX,
+    avail.width / bounds.width,
+    avail.height / bounds.height,
+  );
 
   document.documentElement.style.setProperty('--workspace-scale', scale.toFixed(4));
 };
@@ -63,6 +69,28 @@ const fitWorkspace = () => {
 const scheduleFit = () => {
   cancelAnimationFrame(fitRaf);
   fitRaf = requestAnimationFrame(fitWorkspace);
+};
+
+/**
+ * viewport.start() runs before the first Snabbdom paint, so an immediate fit
+ * often finds no `.workspace-wrapper`. Retry across paints until layout exists
+ * (and once more after fonts), not only on window resize.
+ */
+const bootFitWorkspace = (attemptsLeft = 24) => {
+  observeWorkspace();
+  const wrapper = document.querySelector('.workspace-wrapper');
+  const content = document.querySelector('.workspace > *');
+  if (wrapper && content) {
+    fitWorkspace();
+    const bounds = measureWorkspace(content);
+    const avail = measureAvail(wrapper);
+    if (bounds && avail.width > 0 && avail.height > 0) {
+      return true;
+    }
+  }
+  if (attemptsLeft <= 0) return false;
+  requestAnimationFrame(() => bootFitWorkspace(attemptsLeft - 1));
+  return false;
 };
 
 const beginAnimating = () => {
@@ -323,6 +351,18 @@ export const start = ({ state$ }) => {
 
   observeWorkspace();
   scheduleFit();
+
+  // Initial fill: wait for UI paint (service starts before patchStream).
+  afterPaint().then(() => {
+    bootFitWorkspace();
+    const fonts = document.fonts;
+    if (fonts?.ready) {
+      fonts.ready.then(() => {
+        observeWorkspace();
+        scheduleFit();
+      }).catch(() => {});
+    }
+  });
 
   onStop = () => {
     animGen += 1;

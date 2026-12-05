@@ -2,11 +2,14 @@ import { DRUMS_TRACK_ID, getDrumsTrack } from '../../state/drums';
 import {
   createEmptySlot,
   getLoopsTrack,
+  LOOPS_SLOT_COUNT,
   LOOPS_TRACK_ID,
   loopBufferKey,
   slotHasContent,
 } from '../../state/loops';
+import { INPUT_GAIN_DB_DEFAULT } from '../../state/settings';
 import { measuresList } from '../../state/sequencer-measures';
+import { routingForTracks } from '../routing';
 import { loopMediaPath, mediaPathList, sampleMediaPath } from './paths';
 
 export const PROJECT_FORMAT = 'grooves-project';
@@ -117,7 +120,7 @@ const serializeLoopSlot = (slot, index, { includeMedia }) => {
     muted: !!params.muted,
     inserts: {
       vcf: {
-        cutoff: params.vcf?.cutoff ?? 0.64,
+        cutoff: params.vcf?.cutoff ?? 1,
         resonance: params.vcf?.resonance ?? 0,
       },
     },
@@ -201,7 +204,11 @@ export const serializeProject = (state, { includeMedia = false } = {}) => {
       },
     ),
     settings: state.settings?.recording
-      ? { recording: { inputGainDb: state.settings.recording.inputGainDb ?? 0 } }
+      ? {
+          recording: {
+            inputGainDb: state.settings.recording.inputGainDb ?? INPUT_GAIN_DB_DEFAULT,
+          },
+        }
       : undefined,
     ui: serializeUi(state.ui),
   };
@@ -311,7 +318,7 @@ const applyLoopSlot = (slotDoc, index) => {
       volume: slotDoc.volume ?? 0.85,
       muted: !!slotDoc.muted,
       vcf: {
-        cutoff: slotDoc.inserts?.vcf?.cutoff ?? 0.64,
+        cutoff: slotDoc.inserts?.vcf?.cutoff ?? 1,
         resonance: slotDoc.inserts?.vcf?.resonance ?? 0,
       },
       sends: {
@@ -394,6 +401,11 @@ export const applyProjectDocument = (doc) => (state) => {
 
   const uiDoc = doc.ui ?? {};
   const settingsDoc = doc.settings;
+  const drumsRows =
+    nextTracks.find((t) => t.id === DRUMS_TRACK_ID || t.type === 'sample-seq')?.rows?.length ?? 4;
+  const loopSlots =
+    nextTracks.find((t) => t.id === LOOPS_TRACK_ID || t.type === 'loop')?.loop?.slots?.length ??
+    LOOPS_SLOT_COUNT;
   return {
     ...state,
     name: doc.name || state.name || null,
@@ -410,6 +422,7 @@ export const applyProjectDocument = (doc) => (state) => {
       resolution: doc.transport?.resolution ?? state.transport?.resolution ?? 16,
     },
     tracks: nextTracks,
+    routing: routingForTracks(drumsRows, loopSlots, state.routing),
     mixer: doc.mixer ? clone(doc.mixer) : state.mixer,
     settings: settingsDoc
       ? {

@@ -77,11 +77,29 @@
     cursor: pointer;
   }
 
+  select {
+    @include control-select;
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 1px solid var(--app-input-border);
+    background: var(--app-input-bg);
+  }
+
   .settings-field-value {
     flex: 1 0 3.5em;
     white-space: nowrap;
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+.settings-pane.recording .settings-input-source {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35em;
+
+  .settings-input-level {
+    margin-left: 7.25em; // under select, past the field label
   }
 }
 

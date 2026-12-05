@@ -153,16 +153,41 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, #a8b8c8 55%, transparent);
   }
 
+  .loops-header .loops-input-group {
+    --loops-input-width: 15em;
+    --loops-input-gap: 0.45em;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--loops-input-gap);
+    width: var(--loops-input-width);
+    min-width: var(--loops-input-width);
+    max-width: var(--loops-input-width);
+    box-sizing: border-box;
+    vertical-align: middle;
+    overflow: visible;
+
+    > .dropdown.loops-input,
+    > .loops-input-gain,
+    > .loops-input-level {
+      width: 100%;
+      min-width: 0;
+      max-width: none;
+      box-sizing: border-box;
+      margin-left: 0;
+      margin-right: 0;
+      padding-left: 0;
+      padding-right: 0;
+    }
+  }
+
   .loops-header .dropdown.loops-input {
     @include input-field(sm);
-    font-size: 0.72em;
-    display: inline-flex;
+    font-size: 0.58em;
+    display: flex;
     align-items: stretch;
     padding: 0;
-    min-width: 12em;
-    max-width: 18em;
     text-decoration: none;
-    vertical-align: middle;
     cursor: pointer;
 
     .handle {
@@ -190,6 +215,76 @@
 
     &:hover {
       border-color: var(--app-border);
+    }
+  }
+
+  .loops-header .loops-input-level {
+    .input-level-track {
+      height: 0.45em;
+    }
+  }
+
+  .loops-header .loops-input-gain {
+    display: flex;
+    align-items: center;
+    height: 1.25em;
+    margin-top: -0.2em; // sit a bit closer under the meter
+    line-height: 0;
+    overflow: visible;
+    // Don't inherit header `label` muted text-shadow chrome.
+    text-shadow: none;
+    color: inherit;
+
+    input[type='range'] {
+      // Header styles `@include input-field` on all inputs — strip that chrome.
+      display: block;
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      outline: none;
+      accent-color: var(--app-btn-primary-bg);
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+
+      &::-webkit-slider-runnable-track {
+        height: 0.35em;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--app-text-muted, #777) 22%, transparent);
+      }
+
+      &::-moz-range-track {
+        height: 0.35em;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--app-text-muted, #777) 22%, transparent);
+      }
+
+      &::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 0.85em;
+        height: 0.85em;
+        margin-top: -0.25em;
+        border-radius: 50%;
+        border: 0;
+        background: var(--app-btn-primary-bg, #6a8);
+        box-shadow: none;
+      }
+
+      &::-moz-range-thumb {
+        width: 0.85em;
+        height: 0.85em;
+        border-radius: 50%;
+        border: 0;
+        background: var(--app-btn-primary-bg, #6a8);
+        box-shadow: none;
+      }
     }
   }
 }

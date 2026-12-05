@@ -1,4 +1,4 @@
-import { main, div, header, button, h2, i, span } from 'iblokz-snabbdom-helpers';
+import { main, div, header, button, h2, i, span, label, input } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
 import { slotPlayRecProgress } from '../../../util/loop-progress';
 import { slotTempoPulseEnabled, slotTempoPulseTransform } from '../../../util/loop-pulse';
@@ -21,7 +21,14 @@ import {
   toggleLoopsInputChannels,
   toggleLoopsProcessMic,
 } from '../../../state/loops';
+import {
+  INPUT_GAIN_DB_DEFAULT,
+  INPUT_GAIN_DB_MAX,
+  INPUT_GAIN_DB_MIN,
+  setRecordingInputGainDb,
+} from '../../../state/settings';
 import dropdown, { caret } from '../../components/dropdown';
+import inputLevel from '../../components/input-level';
 
 const SLOT_COUNT = 4;
 let slotClickTimer = null;
@@ -173,6 +180,7 @@ export default (state) => {
   const processMic = !!loopsTrack?.loop?.processMic;
   const inputMono = loopsTrack?.loop?.inputChannels === 'mono';
   const devices = state.ui?.loops?.inputDevices ?? [];
+  const gainDb = state.settings?.recording?.inputGainDb ?? INPUT_GAIN_DB_DEFAULT;
 
   const inputItems = [
     {
@@ -241,10 +249,28 @@ export default (state) => {
         },
         [i('.fa.fa-hourglass-start')],
       ),
-      dropdown('.loops-input', {
-        handle: [inputLabel(devices, inputId), caret()],
-        items: inputItems,
-      }),
+      div('.loops-input-group', [
+        dropdown('.loops-input', {
+          handle: [inputLabel(devices, inputId), caret()],
+          items: inputItems,
+        }),
+        inputLevel('.loops-input-level'),
+        label('.loops-input-gain', [
+          input({
+            props: {
+              type: 'range',
+              min: INPUT_GAIN_DB_MIN,
+              max: INPUT_GAIN_DB_MAX,
+              step: 0.5,
+              value: gainDb,
+              'aria-label': 'Input gain',
+            },
+            on: {
+              input: (ev) => dispatch(setRecordingInputGainDb(Number(ev.target.value))),
+            },
+          }),
+        ]),
+      ]),
       button(
         '.track-transport-btn.loops-process-mic-toggle',
         {

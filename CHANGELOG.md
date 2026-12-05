@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-05
+
+### Added
+
+- Side pane tabs: Library / Search (FreeSound) / Session / Chat — FreeSound search + preview + dblclick assign; Session browser over tracks + media
+- Loop PCM capture (ScriptProcessor → `AudioBuffer`, MediaRecorder fallback) for faster post-stop arming
+- Input level meter under source (loops header + Settings → Recording); default input gain +6 dB; input source in Recording settings
+- FreeSound token via `.env` / Parcel (`FS_TOKEN`; `.env` gitignored, `.env.example` shipped)
+
+### Fixed
+
+- Drums rows beyond the initial routing size (and mismatched loop slot counts) silent — derive/heal routing from live tracks and rewire edges
+- Sequencer double-pattern after stop → change BPM → play (and mid-play BPM remount stacking an old grid)
+- Loop finish: defer pickup wrap; don’t race play on a stale buffer; treat same-arm auto-stop as a play transition
+
+### Changed
+
+- Default loop/insert VCF cutoff open (`1`, was `0.64`)
+- Workspace fit: boot retries after first paint; scale max 1.2
+- Parcel `--watch-ignore` comma-separated (`package.json` start + `bin/start.sh`)
+
 ## [0.8.0] - 2026-12-05
 
 ### Added

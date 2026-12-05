@@ -1,4 +1,5 @@
 import { ensureLibrarySection, libraryForAssignment, SAMPLES_SECTION } from '../util/library';
+import { countRoutingLoopSlots, routingForTracks } from '../util/routing';
 import {
   assignDrumRowSample,
   getDrumRow,
@@ -7,6 +8,7 @@ import {
   rowSample,
   setDrumsRowCount,
 } from './drums';
+import { LOOPS_SLOT_COUNT, getLoopsTrack } from './loops';
 
 export {
   MAX_BARS,
@@ -140,9 +142,17 @@ export const assignRowSample = (row, kit, sample) => (state) => {
 export const setRowCount = (count) => (state) => {
   const next = setDrumsRowCount(count)(state);
   const rows = getDrumsRows(next);
-  const selected = drumsUi(next).selectedRow;
+  const loopSlots =
+    getLoopsTrack(next)?.loop?.slots?.length ||
+    countRoutingLoopSlots(state.routing) ||
+    LOOPS_SLOT_COUNT;
+  const withRouting = {
+    ...next,
+    routing: routingForTracks(rows.length, loopSlots, state.routing),
+  };
+  const selected = drumsUi(withRouting).selectedRow;
   if (selected != null && selected >= rows.length) {
-    return patchDrumsUi(next, { selectedRow: rows.length - 1 });
+    return patchDrumsUi(withRouting, { selectedRow: rows.length - 1 });
   }
-  return next;
+  return withRouting;
 };
