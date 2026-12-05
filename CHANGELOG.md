@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
+### Added
+
+- Chat side pane: expandable composer (ide commit-box style) pinned to the bottom of workspace height
+
+### Changed
+
+- Empty row/slot library open jumps into the default kit folder (`basic_drum_kit` / `basic_loops`) instead of the section root
+
+### Fixed
+
+- Side-pane preview play/stop no longer selects or dblclick-assigns the sample/loop row
+
 ## [0.9.0] - 2026-12-05
 
 ### Added

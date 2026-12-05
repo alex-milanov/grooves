@@ -8,6 +8,12 @@ import { isPreviewPlaying } from '../../../util/side-pane-preview';
 export const waveNode = (src) =>
   src ? img('.wave', { props: { src, alt: '' } }) : span('.wave.placeholder');
 
+/** Keep preview control from selecting / dblclick-assigning the row. */
+const stopRowAction = (ev) => {
+  ev.preventDefault();
+  ev.stopPropagation();
+};
+
 export const playButton = (state, { key, disabled = false, onToggle, title = 'Preview' }) => {
   const playing = isPreviewPlaying(state, key);
   return button(
@@ -21,10 +27,13 @@ export const playButton = (state, { key, disabled = false, onToggle, title = 'Pr
         disabled: !!disabled || !key,
       },
       on: {
+        // mousedown/dblclick also bubble to the row (select / assign).
+        mousedown: stopRowAction,
         click: (ev) => {
-          ev.stopPropagation();
+          stopRowAction(ev);
           onToggle?.();
         },
+        dblclick: stopRowAction,
       },
     },
     [i(playing ? '.fa.fa-stop' : '.fa.fa-play')],

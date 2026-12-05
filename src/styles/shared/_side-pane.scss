@@ -2,6 +2,11 @@
   // Sit on the top edge like the classic library (workspace-inner centers by default).
   align-self: flex-start;
 
+  // Chat: match workspace (`main`) cross-size so the composer can sit on the bottom edge.
+  &.tab-chat.visible {
+    align-self: stretch;
+  }
+
   // Lock open width so Library/Session/Chat match Search (no shrink on tab switch).
   &.visible {
     min-width: 14em;
@@ -90,6 +95,32 @@
     gap: 0.5em;
     min-height: 0;
     min-width: 0;
+  }
+
+  // Chat fills the stretched pane; composer stays on the bottom (ide commit-box layout).
+  &.tab-chat {
+    .side-pane-body {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    .side-pane-chat {
+      flex: 1 1 auto;
+      min-height: 0;
+      justify-content: flex-start;
+    }
+
+    .side-pane-chat-thread {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      @include thin-scrollbar(6px, #888);
+    }
+
+    .side-pane-chat-composer {
+      margin-top: auto;
+    }
   }
 
   .side-pane-hint,
@@ -186,27 +217,45 @@
   }
 
   .side-pane-chat-composer {
+    flex: 0 0 auto;
     display: flex;
     flex-flow: row nowrap;
+    align-items: flex-start;
     gap: 0.35em;
-    align-items: center;
+    min-width: 0;
 
-    input {
-      @include input-field(sm);
+    textarea.side-pane-chat-message {
       flex: 1 1 auto;
       min-width: 0;
+      min-height: 28px;
+      height: 28px;
+      max-height: 140px;
+      margin: 0;
+      padding: 0.4em 0.5em;
+      box-sizing: border-box;
+      resize: none;
+      overflow-y: hidden;
+      @include input-field(sm);
       width: auto;
       font-size: 0.55em;
-      padding: 0.4em 0.5em;
+      line-height: 1.35;
+
+      &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
     }
 
     button {
       @include btn-base;
       @include btn-variant(secondary);
       flex: 0 0 auto;
+      height: 28px;
+      margin: 0;
       font-size: 0.5em;
-      padding: 0.4em 0.65em;
+      padding: 0 0.65em;
       line-height: 1;
+      white-space: nowrap;
     }
   }
 

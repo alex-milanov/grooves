@@ -31,7 +31,7 @@ const panes = {
     header([span('.path', sessionPathLabel(state))]),
     sessionPane(state),
   ],
-  [SIDE_PANE_CHAT]: () => [chatPane()],
+  [SIDE_PANE_CHAT]: (state) => [chatPane(state)],
   default: (state, opts) => panes[SIDE_PANE_LIBRARY](state, opts),
 };
 
@@ -46,7 +46,11 @@ export default (state, { open, active = null, isAssigned, onAssign, section } = 
   return aside(
     '.side-pane.library',
     {
-      class: { visible: open },
+      class: {
+        visible: open,
+        // Stretch to workspace (`main`) height so chat can pin the composer to the bottom.
+        'tab-chat': tab === SIDE_PANE_CHAT,
+      },
       props: { 'aria-hidden': open ? 'false' : 'true' },
     },
     [

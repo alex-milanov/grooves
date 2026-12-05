@@ -20,6 +20,19 @@ export const initialSidePane = () => ({
   sessionPath: [SESSION_ROOT],
   /** Active side-pane audition key (`kit/sample`, `fs:{id}`, …) or null. */
   previewKey: null,
+  /** Chat composer draft (stub — send not wired yet). */
+  chatDraft: '',
+});
+
+export const setChatDraft = (text) => (state) => ({
+  ...state,
+  ui: {
+    ...state.ui,
+    sidePane: {
+      ...(state.ui?.sidePane ?? initialSidePane()),
+      chatDraft: String(text ?? ''),
+    },
+  },
 });
 
 export const setSidePaneTab = (tab) => (state) => {
