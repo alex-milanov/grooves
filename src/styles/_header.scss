@@ -253,7 +253,8 @@
 
   .theme-toggle.control,
   .fullscreen-toggle.control,
-  .workspaces-strip-toggle.control {
+  .workspaces-strip-toggle.control,
+  .load-mode-flag.control {
     @include control-select;
     display: inline-flex;
     align-items: center;
@@ -273,6 +274,14 @@
     .fa {
       font-size: 14px;
     }
+  }
+
+  .load-mode-flag.control.is-hmr {
+    color: var(--app-btn-primary-bg);
+  }
+
+  .load-mode-flag.control.is-static {
+    opacity: 0.75;
   }
 
   &.is-formed .transport-btn:not(:disabled),

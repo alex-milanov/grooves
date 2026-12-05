@@ -15,6 +15,13 @@
   background-attachment: fixed;
   color: var(--app-text);
   overflow: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+  // Keep chrome clear of camera / home indicator; background still edge-to-edge via html/body.
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
   transition:
     background-color 0.2s ease,
     background-image 0.2s ease,

@@ -54,6 +54,7 @@ const discardRecordings = new Set();
 let inputStream = null;
 let inputDeviceId = null;
 let inputProcessMic = null;
+let inputChannelsMode = null;
 let state$Ref = null;
 
 const slotProcess = (state, index) => getLoopSlot(state, index)?.process ?? 'empty';
@@ -71,16 +72,26 @@ const syncInputDevices = () =>
     )
     .catch(() => {});
 
-const connectInput = async (deviceId = 'default', processMic = false) => {
+const connectInput = async (
+  deviceId = 'default',
+  processMic = false,
+  channels = 'stereo',
+) => {
   try {
     await resume();
-    if (inputStream && inputDeviceId === deviceId && inputProcessMic === processMic) {
+    if (
+      inputStream &&
+      inputDeviceId === deviceId &&
+      inputProcessMic === processMic &&
+      inputChannelsMode === channels
+    ) {
       return inputStream;
     }
     inputStream?.getTracks().forEach((t) => t.stop());
-    inputStream = await createInputStream(deviceId, { processMic });
+    inputStream = await createInputStream(deviceId, { processMic, channels });
     inputDeviceId = deviceId;
     inputProcessMic = processMic;
+    inputChannelsMode = channels;
     await syncInputDevices();
     return inputStream;
   } catch (err) {
@@ -88,6 +99,7 @@ const connectInput = async (deviceId = 'default', processMic = false) => {
     inputStream = null;
     inputDeviceId = null;
     inputProcessMic = null;
+    inputChannelsMode = null;
     throw err;
   }
 };
@@ -286,6 +298,7 @@ const beginRecording = async (state, slotIndex) => {
   const track = getLoopsTrack(state);
   const deviceId = track?.loop?.inputId ?? 'default';
   const processMic = !!track?.loop?.processMic;
+  const channels = track?.loop?.inputChannels === 'mono' ? 'mono' : 'stereo';
   // startedAt is the musical cycle origin. If it's in the past (early punch-in),
   // start capturing now and pad the gap; if in the future, wait for that downbeat.
   const cycleOrigin = slot.startedAt;
@@ -302,9 +315,12 @@ const beginRecording = async (state, slotIndex) => {
     // Prefer the already-open mic; don't await getUserMedia before arming the timer
     // (that delay was eating the visual count-in / missing the punch-in on a live grid).
     const stream =
-      inputStream && inputDeviceId === deviceId && inputProcessMic === processMic
+      inputStream &&
+      inputDeviceId === deviceId &&
+      inputProcessMic === processMic &&
+      inputChannelsMode === channels
         ? inputStream
-        : await connectInput(deviceId, processMic);
+        : await connectInput(deviceId, processMic, channels);
     if (!stream) throw new Error('no input stream');
 
     const live = getLoopSlot(state$Ref?.getValue() ?? state, slotIndex);
@@ -314,7 +330,7 @@ const beginRecording = async (state, slotIndex) => {
     const gain = dbToLinear(
       (state$Ref?.getValue() ?? state).settings?.recording?.inputGainDb ?? 0,
     );
-    const recorder = createRecorder(stream, { gain });
+    const recorder = createRecorder(stream, { gain, channels });
     const startAt =
       origin != null && origin > context.currentTime + 0.001 ? origin : context.currentTime;
     const delayMs = Math.max(0, (startAt - context.currentTime) * 1000);
@@ -500,11 +516,12 @@ export const start = ({ state$ }) => {
     return {
       deviceId: loop?.inputId ?? 'default',
       processMic: !!loop?.processMic,
+      channels: loop?.inputChannels === 'mono' ? 'mono' : 'stereo',
     };
   };
   const reconnectInput = () => {
-    const { deviceId, processMic } = inputOpts();
-    return connectInput(deviceId, processMic);
+    const { deviceId, processMic, channels } = inputOpts();
+    return connectInput(deviceId, processMic, channels);
   };
   reconnectInput().catch(() => {});
 
@@ -531,7 +548,11 @@ export const start = ({ state$ }) => {
         distinctUntilChanged((a, b) => {
           const la = getLoopsTrack(a)?.loop;
           const lb = getLoopsTrack(b)?.loop;
-          return la?.inputId === lb?.inputId && !!la?.processMic === !!lb?.processMic;
+          return (
+            la?.inputId === lb?.inputId &&
+            !!la?.processMic === !!lb?.processMic &&
+            (la?.inputChannels ?? 'stereo') === (lb?.inputChannels ?? 'stereo')
+          );
         }),
       )
       .subscribe(() => {

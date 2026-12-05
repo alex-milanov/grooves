@@ -19,12 +19,30 @@ pnpm install
 pnpm start
 ```
 
-Open the URL Parcel prints (usually `http://localhost:1234`). The dev server listens on all interfaces (`0.0.0.0`), so you can also open it from other devices on your LAN using your machine’s IP, e.g. `http://192.168.1.42:1234`.
+Open the URL Parcel prints (HTTPS on port **37852**). The dev server listens on all interfaces (`0.0.0.0`), so you can also open it from other devices on your LAN.
 
 ```bash
-pnpm run build   # production build to dist/
+pnpm run build   # production build to dist/ (GitHub Pages /grooves/)
 pnpm run check   # Biome lint + format
 ```
+
+### Android (Capacitor)
+
+Thin Cap 6 shell — see [`planning/2026-12-05-01-android-cap-shell.md`](planning/2026-12-05-01-android-cap-shell.md).
+
+```bash
+./bin/init.sh --android              # once: deps + cap add + patch shell (native/android/)
+./bin/start.sh --android             # HTTPS :37852 + HTTP :37853 + Cap live-reload
+./bin/start.sh --android --no-hmr    # same Parcels; Cap uses bundled dist
+./bin/build.sh --android && ./bin/deploy.sh --android   # packaged APK
+./bin/tag-push.sh                        # after version bump: tag v* + push → CI APK release
+```
+
+`/android` is local (gitignored); custom Java/theme live in [`native/android/`](native/android/) and are applied by init/build/start. CI runs `./bin/init.sh --android` then `./bin/build.sh --android` ([`.github/workflows/native.yml`](.github/workflows/native.yml)); APK attaches on `v*` tags.
+
+Set `CAP_DEV_HOST=<lan-ip>` if auto-detect fails. One command starts desktop HTTPS **:37852** and Cap HTTP **:37853**.
+
+On device (Cap): **bolt** in the header (while on HMR) or **long-press the theme icon** toggles HMR ↔ packaged. Settings → Session stores the Parcel URL for switching back to HMR.
 
 ## Stack
 

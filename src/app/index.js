@@ -8,6 +8,7 @@ import { map, distinctUntilChanged, withLatestFrom } from 'rxjs';
 import { initial } from './state';
 import { serializeTheme } from './util/theme';
 import { frame } from './util/time';
+import { rememberHmrUrlFromLocation } from './util/load-mode';
 // services
 import viewport from './services/viewport';
 import library from './services/library';
@@ -38,6 +39,9 @@ mediaSession.start({ state$ });
 wakeLock.start({ state$ });
 midi.start({ state$ });
 audioGate.start();
+
+// Cap: remember Parcel origin while on HMR so static→dev can return
+rememberHmrUrlFromLocation();
 
 // theme change tracking
 state$

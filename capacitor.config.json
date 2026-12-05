@@ -1,0 +1,16 @@
+{
+  "appId": "org.iblokz.grooves",
+  "appName": "Grooves",
+  "webDir": "dist",
+  "server": {
+    "cleartext": true,
+    "allowNavigation": [
+      "*",
+      "localhost",
+      "127.0.0.1",
+      "10.*.*.*",
+      "172.*.*.*",
+      "192.168.*.*"
+    ]
+  }
+}

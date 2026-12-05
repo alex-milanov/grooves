@@ -27,20 +27,34 @@ export const listInputDevices = () =>
     ?.enumerateDevices()
     .then((devices) => devices.filter((d) => d.kind === 'audioinput')) ?? Promise.resolve([]);
 
-const audioConstraints = (deviceId = 'default', { processMic = false } = {}) => {
+/** @param {'mono'|'stereo'} [channels] */
+const channelCountFor = (channels) => (channels === 'mono' ? 1 : 2);
+
+const audioConstraints = (
+  deviceId = 'default',
+  { processMic = false, channels = 'stereo' } = {},
+) => {
   const processing = processMic ? PROCESSED_AUDIO : RAW_AUDIO;
+  const channelCount = channelCountFor(channels);
+  const audio = {
+    ...processing,
+    channelCount: { ideal: channelCount },
+  };
   if (deviceId && deviceId !== 'default') {
-    return { audio: { deviceId: { exact: deviceId }, ...processing } };
+    audio.deviceId = { exact: deviceId };
   }
-  return { audio: { ...processing } };
+  return { audio };
 };
 
 /**
  * Open mic stream.
  * @param {string} [deviceId='default']
- * @param {{ processMic?: boolean }} [opts] — when false (default), request echo/noise/AGC off
+ * @param {{ processMic?: boolean, channels?: 'mono'|'stereo' }} [opts]
  */
-export const createInputStream = (deviceId = 'default', { processMic = false } = {}) => {
+export const createInputStream = (
+  deviceId = 'default',
+  { processMic = false, channels = 'stereo' } = {},
+) => {
   if (!navigator.mediaDevices?.getUserMedia) {
     const where = typeof location !== 'undefined' ? location.origin : 'this origin';
     return Promise.reject(
@@ -49,7 +63,9 @@ export const createInputStream = (deviceId = 'default', { processMic = false } =
       ),
     );
   }
-  return navigator.mediaDevices.getUserMedia(audioConstraints(deviceId, { processMic }));
+  return navigator.mediaDevices.getUserMedia(
+    audioConstraints(deviceId, { processMic, channels }),
+  );
 };
 
 const pickRecorderMimeType = () => {
@@ -79,17 +95,23 @@ const createMediaRecorder = (stream) => {
 
 /**
  * @param {MediaStream} stream
- * @param {{ gain?: number }} [opts] — linear amplitude (1 = unity); routed via Web Audio when ≠ 1
+ * @param {{ gain?: number, channels?: 'mono'|'stereo' }} [opts] — linear amplitude (1 = unity); routed via Web Audio when ≠ 1
  */
-export const createRecorder = (stream, { gain = 1 } = {}) => {
+export const createRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) => {
   let recordStream = stream;
   let teardown = () => {};
+  const channelCount = channelCountFor(channels);
 
-  if (Number.isFinite(gain) && gain !== 1) {
+  // Force gain graph (even at unity) when mono so we don't upmix to stereo on the destination.
+  const needGraph = (Number.isFinite(gain) && gain !== 1) || channels === 'mono';
+
+  if (needGraph) {
     const source = context.createMediaStreamSource(stream);
     const gainNode = context.createGain();
-    gainNode.gain.value = Math.max(0, gain);
+    gainNode.gain.value = Math.max(0, Number.isFinite(gain) ? gain : 1);
     const dest = context.createMediaStreamDestination();
+    dest.channelCount = channelCount;
+    dest.channelCountMode = 'explicit';
     source.connect(gainNode);
     gainNode.connect(dest);
     recordStream = dest.stream;

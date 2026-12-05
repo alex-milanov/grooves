@@ -143,6 +143,7 @@ const serializeLoopsTrack = (track, { includeMedia }) => {
       inputId: track.loop?.inputId ?? 'default',
       clickEnabled: !!track.loop?.clickEnabled,
       processMic: !!track.loop?.processMic,
+      inputChannels: track.loop?.inputChannels === 'mono' ? 'mono' : 'stereo',
     },
     slots: slots.map((slot, i) => serializeLoopSlot(slot, i, { includeMedia })),
   };
@@ -343,6 +344,7 @@ const applyLoopsTrack = (trackDoc, prev) => {
       inputId: trackDoc.loop?.inputId ?? 'default',
       clickEnabled: !!trackDoc.loop?.clickEnabled,
       processMic: !!trackDoc.loop?.processMic,
+      inputChannels: trackDoc.loop?.inputChannels === 'mono' ? 'mono' : 'stereo',
       slots,
     },
   };

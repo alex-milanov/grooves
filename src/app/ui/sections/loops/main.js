@@ -1,4 +1,4 @@
-import { main, div, header, button, h2, i } from 'iblokz-snabbdom-helpers';
+import { main, div, header, button, h2, i, span } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
 import { slotPlayRecProgress } from '../../../util/loop-progress';
 import { slotTempoPulseEnabled, slotTempoPulseTransform } from '../../../util/loop-pulse';
@@ -18,6 +18,7 @@ import {
   slotStop,
   slotTogglePlayRec,
   toggleLoopsClick,
+  toggleLoopsInputChannels,
   toggleLoopsProcessMic,
 } from '../../../state/loops';
 import dropdown, { caret } from '../../components/dropdown';
@@ -170,6 +171,7 @@ export default (state) => {
   const anySlotActive = anyLoopSlotActive(state);
   const inputId = loopsTrack?.loop?.inputId ?? 'default';
   const processMic = !!loopsTrack?.loop?.processMic;
+  const inputMono = loopsTrack?.loop?.inputChannels === 'mono';
   const devices = state.ui?.loops?.inputDevices ?? [];
 
   const inputItems = [
@@ -258,6 +260,22 @@ export default (state) => {
           on: { click: () => dispatch(toggleLoopsProcessMic) },
         },
         [i('.fa.fa-filter')],
+      ),
+      button(
+        '.track-transport-btn.loops-input-channels-toggle',
+        {
+          class: { active: inputMono },
+          props: {
+            type: 'button',
+            title: inputMono
+              ? 'Input: mono (tap for stereo)'
+              : 'Input: stereo (tap for mono)',
+            'aria-label': inputMono ? 'Input mono' : 'Input stereo',
+            'aria-pressed': String(inputMono),
+          },
+          on: { click: () => dispatch(toggleLoopsInputChannels) },
+        },
+        [span('.loops-channels-label', inputMono ? 'M' : 'S')],
       ),
     ]),
     div(

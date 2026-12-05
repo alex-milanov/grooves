@@ -1,8 +1,12 @@
 @media (max-width: 900px) {
   .site-header {
     .site-nav {
-      grid-template-columns: auto 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       gap: 4px;
+    }
+
+    .site-nav-end {
+      justify-self: end;
     }
 
     .site-transport .transport-bpm-label {
@@ -96,9 +100,103 @@
     padding: 0 !important;
     max-height: 36px;
     margin: 0 !important;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+
+    .site-nav {
+      // Equal side tracks keep transport visually centered (same idea as desktop 1fr auto 1fr).
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      gap: 2px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .site-nav-start,
+    .site-nav-center,
+    .site-nav-end {
+      min-width: 0;
+    }
+
+    .site-nav-end {
+      justify-self: end;
+    }
+
+    // Logo only — title text is too wide once safe-area eats the cutout edge.
+    .site-title {
+      font-size: 0;
+      line-height: 0;
+
+      &::before,
+      &::after {
+        flex: 0 0 22px;
+        width: 22px;
+        height: 22px;
+      }
+
+      &::before {
+        margin-right: -22px;
+      }
+
+      &::after {
+        margin-right: 0;
+      }
+    }
+
+    .site-transport {
+      gap: 2px;
+
+      .transport-btn {
+        width: 1.5em;
+        height: 1.5em;
+      }
+
+      .transport-bpm {
+        font-size: 0.85em;
+        min-width: 0;
+        padding-left: 2px;
+        padding-right: 2px;
+      }
+    }
+
+    .site-controls {
+      flex: 1 1 auto;
+      flex-wrap: nowrap;
+      justify-content: flex-end;
+      gap: 1px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .dropdown.flags.control {
+      display: none; // reclaim space in short landscape chrome
+    }
+
+    .dropdown.control.icon-only .handle,
+    .dropdown.theme-family.icon-only .handle,
+    .theme-toggle.control,
+    .load-mode-flag.control,
+    .load.control,
+    .save.control,
+    .workspaces-strip-toggle.control,
+    .fullscreen-toggle.control {
+      padding: 2px 4px;
+      min-width: 1.6em;
+    }
   }
 }
 
 @media (max-width: 900px) and (orientation: portrait) {
-  /* mobile portrait */
+  .workspaces-strip {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    @include thin-scrollbar(6px, #888);
+  }
+
+  // Don't let the spacer eat free space — keep previews overflowing so we can scroll.
+  .workspaces-strip-spacer {
+    flex: 0 0 0.75em;
+  }
 }

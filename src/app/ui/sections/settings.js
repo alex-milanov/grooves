@@ -30,6 +30,14 @@ import {
   setMidiScheme,
 } from '../../state/midi';
 import { getScheme, retryAccess } from '../../services/midi';
+import {
+  canToggleLoadMode,
+  getHmrUrl,
+  isHmrLoadMode,
+  toggleLoadMode,
+  writeStoredHmrUrl,
+  DEFAULT_HMR_PORT,
+} from '../../util/load-mode';
 
 const SETTINGS_TABS = [
   { id: SETTINGS_TAB_RECORDING, label: 'Recording' },
@@ -139,13 +147,62 @@ const midiPane = (state) => {
   ]);
 };
 
+const sessionPane = () => {
+  if (!canToggleLoadMode()) {
+    return placeholder(
+      'Session',
+      'Defaults for BPM, count-in, and quantize — coming soon. (HMR toggle is Cap-only.)',
+    );
+  }
+
+  const hmr = isHmrLoadMode();
+  const url = getHmrUrl();
+
+  return div('.settings-pane.session', [
+    span(
+      '.settings-pane-blurb',
+      hmr
+        ? 'Running from Parcel HMR. Switch to the packaged shell when the PC server is down.'
+        : 'Running packaged (static). Set the Parcel URL, start ./bin/start.sh on the PC, then switch to HMR.',
+    ),
+    label('.settings-field', [
+      span('.settings-field-label', 'HMR URL'),
+      input({
+        props: {
+          type: 'url',
+          value: url,
+          placeholder: `http://192.168.x.x:${DEFAULT_HMR_PORT}/`,
+          'aria-label': 'Parcel HMR URL',
+        },
+        on: {
+          change: (ev) => writeStoredHmrUrl(ev.target.value.trim()),
+          blur: (ev) => writeStoredHmrUrl(ev.target.value.trim()),
+        },
+      }),
+    ]),
+    button(
+      '.settings-action',
+      {
+        props: { type: 'button' },
+        on: {
+          click: () => {
+            Promise.resolve(toggleLoadMode()).then((result) => {
+              if (!result.ok && result.reason) window.alert?.(result.reason);
+            });
+          },
+        },
+      },
+      hmr ? 'Switch to static (packaged)' : 'Switch to HMR (Parcel)',
+    ),
+  ]);
+};
+
 const panes = {
   [SETTINGS_TAB_RECORDING]: recordingPane,
   [SETTINGS_TAB_MIDI]: midiPane,
   [SETTINGS_TAB_AUDIO]: () =>
     placeholder('Audio', 'Output device, click level, and latency — coming soon.'),
-  [SETTINGS_TAB_SESSION]: () =>
-    placeholder('Session', 'Defaults for BPM, count-in, and quantize — coming soon.'),
+  [SETTINGS_TAB_SESSION]: sessionPane,
   default: recordingPane,
 };
 

@@ -2,25 +2,124 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Added
+
+- Capacitor 6 Android shell (BraX3 / iodé): `bin/init|start|build|deploy.sh`, Cap HMR on HTTP `:37853` beside desktop HTTPS `:37852`; `/android` gitignored (ide-style), shell patches from `native/android/` on init
+- Cap load-mode toggle (HMR ↔ packaged): header bolt/cube, Settings → Session, `KeepInWebView` native plugin
+- Loops input channels: mono / stereo (M/S) toggle on the loops transport
+- GitHub Actions native workflow (ide-style): build debug APK on push/PR; attach to GitHub Release on `v*` tags
+- `bin/tag-push.sh` for version tags
+
+### Changed
+
+- Mobile landscape header: safe-area / cutout handling, compact chrome, centered session transport
+- Portrait: horizontal scroll for workspace strip previews
+
+## [0.6.0] - 2026-11-09
+
+### Added
+
 - **MIDI controller input** (Settings → MIDI): Web MIDI + MPK mini IV scheme — drum pads, loop Bank B, session keys, CC knobs, sequencer record arm
 - Native **grooves-project** save/load: YAML session document and `.grooves.zip` (`project.yaml` + `media/samples` + `media/loops`)
 - **MIDI export** (Save → MIDI): Type-1 SMF of the drums pattern (tempo, meter, row MIDI notes)
-- **DAWproject export** (Save → DAWproject): Bitwig-friendly `.dawproject` with Scene ClipSlots (drums Notes + loop Audio L0), empty Arrangement; loop VCF→Equalizer; reverb/delay effect Channels + post Sends
-- **Multisample export** (Save → Multisample): Bitwig/PreSonus `.multisample` drum kit (one zone per row MIDI note + WAVs)
-- Per-track VCF (cutoff, resonance) and reverb/delay send busses via `iblokz-audio`
-- Explicit `routing` state (`nodes` + `edges`) driving Web Audio connections
-- `mixer` service syncing routing and track params to the audio graph
-- Themed knob component in track settings (Cutoff, Res, Rev, Dly) — pure CSS dial from [CodePen](https://codepen.io/alex-milanov/pen/ogbYZjB)
-- `getOutputLatency()` — UI playhead and waveform cursor offset by `baseLatency + outputLatency` (world-metronome approach)
-- `brainstorming/` and `planning/` docs (vision, ecosystem, FX chain plan)
+- **DAWproject export** (Save → DAWproject): Bitwig-friendly `.dawproject` with Scene ClipSlots (drums Notes + loop Audio), effect Channels + post Sends
+- **Multisample export** (Save → Multisample): Bitwig/PreSonus `.multisample` drum kit
+- Save-name dialog and save-menu polish
+- Audio unlock path for gesture-gated contexts
+
+## [0.5.0] - 2026-11-04
+
+### Added
+
+- Settings workspace (recording / MIDI / audio / session panes)
+- Frame UI clock and resolution-aware transport chrome
+- Mobile viewport fit, fullscreen toggle, and screen wake lock (browser + Cap KeepAwake)
 
 ### Changed
-- Audio graph: `track-in → VCF → fader → master` with post-fader sends to shared reverb/delay busses
-- Track settings panel widened for FX knob grid
-- `iblokz-audio` as dependency; shared `AudioContext` re-exported from `util/audio.js`
+
+- Workspace shell styles split; all strip previews shown
+- Loop capture defaults to raw mic with clearer recorder settings
+
+### Fixed
+
+- Steady workspace scale during panel motion; clearer full loop slots
+
+## [0.4.0] - 2026-10-30
+
+### Added
+
+- Multi-bar measures, shared sample library, and sequencer rows
+- Media Session transport wiring
+
+### Changed
+
+- Nest drums under `tracks[]` (drop dual-home state)
+- Store drum steps per measure; schedule one bar per cycle
+- App-structure: `services/audio` silo and `state/transport`
+
+### Fixed
+
+- Keep drums locked to a running loop and refresh grid lookahead
+- Align loop takes with monitor latency; harden mic errors (earlier in the window)
+
+## [0.3.0] - 2026-06-24
+
+### Added
+
+- Initial loops integration (capture, slots, library samples)
+- Global session transport and inter-track scheduling / sync
+- Tempo-stretch loops and bar-aligned playback with beat pulse
+- Workspaces strip and initial mixer
+- Background-tab sequencer scheduling keep-alive
+
+### Fixed
+
+- Cold-start loops and drums on a shared transport downbeat
+- Loop record quantize and post-take session sync
+- Playback start / transport / schedule edge cases
+
+## [0.2.0] - 2026-06-23
+
+### Added
+
+- Per-track FX chain and explicit `routing` state (`nodes` + `edges`)
+- `mixer` service syncing routing and track params to the audio graph
+- Themed knob component (Cutoff, Res, Rev, Dly) — radial interaction
+- `getOutputLatency()` — UI playhead / waveform cursor offset by `baseLatency + outputLatency`
+- Custom header dropdown controls; panel interaction improvements
+- Track settings; time signature and resolution
+- GitHub Pages deploy workflow
+
+### Changed
+
+- Audio graph: `track-in → VCF → fader → master` with post-fader sends to shared reverb/delay
+- Firefox CSS and mobile workspace scale
+
+## [0.1.0] - 2026-06-08
+
+### Added
+
+- Initial Parcel app: theming families, linting, site header / logo
+- Basic drum sequencer UI, play button, bundled basic-drum-kit
+- Sample library UI + service; library → sequencer sample selection
+- Initial playback and playhead
+
+### Notes
+
+- Scaffolding and theme experiments from 2026-03 through 2026-05 preceded this cut
+
+[Unreleased]: https://github.com/alex-milanov/grooves/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/alex-milanov/grooves/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/alex-milanov/grooves/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/alex-milanov/grooves/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/alex-milanov/grooves/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/alex-milanov/grooves/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/alex-milanov/grooves/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/alex-milanov/grooves/releases/tag/v0.1.0

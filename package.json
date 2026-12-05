@@ -1,12 +1,17 @@
 {
   "name": "grooves",
-  "version": "1.0.0",
+  "version": "0.7.0",
   "description": "",
   "source": "src/index.pug",
   "scripts": {
     "start": "parcel serve --host 0.0.0.0 --port 37852 --https",
+    "start:android": "./bin/start.sh --android",
     "build": "parcel build --public-url /grooves/",
+    "build:cap": "parcel build --public-url ./",
+    "build:android": "./bin/build.sh --android",
     "build:check": "parcel build --public-url /grooves/ --dist-dir .tmp/parcel-check --cache-dir .tmp/parcel-check-cache",
+    "init:android": "./bin/init.sh --android",
+    "deploy:android": "./bin/deploy.sh --android",
     "lint": "biome lint ./src && eslint src",
     "lint:fix": "biome lint --write ./src && eslint src --fix",
     "format": "biome format --write ./src",
@@ -18,6 +23,7 @@
   "packageManager": "pnpm@10.28.1",
   "devDependencies": {
     "@biomejs/biome": "^2.4.16",
+    "@capacitor/cli": "^6.0.0",
     "@parcel/config-default": "^2.16.4",
     "@parcel/transformer-pug": "2.16.4",
     "@parcel/transformer-sass": "2.16.4",
@@ -29,6 +35,9 @@
     "process": "^0.11.10"
   },
   "dependencies": {
+    "@capacitor-community/keep-awake": "^5.0.1",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
     "@fontsource/fira-code": "^5.2.7",
     "@fontsource/open-sans": "^5.2.7",
     "flag-icon-css": "^4.1.7",

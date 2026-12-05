@@ -3,3 +3,7 @@ node_modules
 .pnpm-store
 .tmp
 dist
+artifacts
+.idea
+*.iml
+/android

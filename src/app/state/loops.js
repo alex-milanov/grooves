@@ -41,6 +41,8 @@ export const createLoopsTrack = () => ({
     inputId: 'default',
     /** When false (default): request echoCancellation / noiseSuppression / AGC off. */
     processMic: false,
+    /** Capture channel layout for getUserMedia / MediaRecorder (`mono` | `stereo`). */
+    inputChannels: 'stereo',
     clickEnabled: true,
     slots: Array.from({ length: LOOPS_SLOT_COUNT }, (_, i) => createEmptySlot(i)),
   },
@@ -237,6 +239,13 @@ export const toggleLoopsProcessMic = (state) => {
   const track = getLoopsTrack(state);
   if (!track) return state;
   return patchLoopsTrack(state, { processMic: !track.loop?.processMic });
+};
+
+export const toggleLoopsInputChannels = (state) => {
+  const track = getLoopsTrack(state);
+  if (!track) return state;
+  const next = track.loop?.inputChannels === 'mono' ? 'stereo' : 'mono';
+  return patchLoopsTrack(state, { inputChannels: next });
 };
 
 export const toggleLoopsClick = (state) => {

@@ -50,7 +50,7 @@ tracks:
     # pattern.measures keyed by row id (not runtime index)
   - id: trk-loops
     type: loop
-    loop: { inputId: default, clickEnabled: true, processMic: false }
+    loop: { inputId: default, clickEnabled: true, processMic: false, inputChannels: stereo }
     slots:
       - id: slot-0
         process: idle          # empty | idle (never play/record/overdub on disk)

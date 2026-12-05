@@ -104,6 +104,34 @@
   }
 }
 
+.settings-pane.session {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+
+  .settings-pane-blurb {
+    font-size: 0.7em;
+    color: var(--app-text-muted);
+    @include text-shadow-label;
+  }
+
+  .settings-field input[type='url'] {
+    @include control-select;
+    flex: 1 1 auto;
+    min-width: 0;
+    border: 1px solid var(--app-input-border);
+    background: var(--app-input-bg);
+    padding: 0.35em 0.5em;
+  }
+
+  .settings-action {
+    @include btn-toggle;
+    align-self: flex-start;
+    padding: 0.45em 0.85em;
+    font-size: 0.75em;
+  }
+}
+
 .settings-pane.midi {
   .settings-field select {
     @include control-select;

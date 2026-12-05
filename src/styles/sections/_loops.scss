@@ -128,7 +128,8 @@
   .loop-slot-btn.stop,
   .loops-clear-all,
   .loops-click-toggle,
-  .loops-process-mic-toggle {
+  .loops-process-mic-toggle,
+  .loops-input-channels-toggle {
     @include btn-base;
     @include btn-variant(secondary);
     width: 2.75em;
@@ -139,8 +140,16 @@
     justify-content: center;
   }
 
+  .loops-input-channels-toggle .loops-channels-label {
+    font-size: 0.85em;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+
   .loops-click-toggle.active,
-  .loops-process-mic-toggle.active {
+  .loops-process-mic-toggle.active,
+  .loops-input-channels-toggle.active {
     box-shadow: 0 0 0 2px color-mix(in srgb, #a8b8c8 55%, transparent);
   }
 

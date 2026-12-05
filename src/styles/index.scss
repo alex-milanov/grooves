@@ -30,6 +30,18 @@
   font-style: normal;
 }
 
+html {
+  background-color: #0a0a0a;
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   margin: 0;
+  background-color: #0a0a0a;
+  // Cap / notched phones: paint under the camera; pad UI via safe-area on .app
+  min-height: 100%;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  max-width: 100%;
 }
