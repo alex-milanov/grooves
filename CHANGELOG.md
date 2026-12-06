@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Loop record without count-in: start capture immediately (warm) instead of deferred cold `setTimeout` start — removes extra late offset on punch-in
+- Loop overdub: keep cycle lead-pad and stop on loop boundary (was `armedAt+length` with lead-pad cleared — phase-rotated overdub vs base)
+- Loop play/record/overdub: freeze trigger time in UI/MIDI first event processor (`context.currentTime`) before `resume` / state / `getUserMedia`
+- Loop record: pad `captureAt - triggerAt` start lag into lead-pad (and trim pre-roll from actual capture) so resume/gUM delay does not pull takes early
+
 ## [0.12.0] - 2026-12-05
 
 ### Added

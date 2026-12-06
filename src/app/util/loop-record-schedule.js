@@ -53,10 +53,9 @@ const barProgress = (state, now = context.currentTime) => {
   return { bar, nextBar, prevBar, elapsed, remaining, progress };
 };
 
-/** Count-in + bar align for record arm only. */
-export const emptySlotRecordSchedule = (state, clickOn) => {
+/** Count-in + bar align for record arm only. `now` = UI/MIDI trigger time. */
+export const emptySlotRecordSchedule = (state, clickOn, now = context.currentTime) => {
   const bar = barSeconds(state.transport);
-  const now = context.currentTime;
   const playing = anySessionActivity(state);
 
   if (playing) {
@@ -73,7 +72,7 @@ export const emptySlotRecordSchedule = (state, clickOn) => {
       };
     }
 
-    // First 1/8 of the bar — punch in now; lead pad is measured at actual record start.
+    // First 1/8 of the bar — punch in at trigger; lead pad uses the same arm time.
     if (progress <= CYCLE_EDGE) {
       return {
         startedAt: prevBar,
@@ -107,9 +106,8 @@ export const emptySlotRecordSchedule = (state, clickOn) => {
   };
 };
 
-/** Play arm — no count-in; partial join only mid-cycle on a running grid. */
-export const slotPlaySchedule = (state, slotIndex = null) => {
-  const now = context.currentTime;
+/** Play arm — no count-in; partial join only mid-cycle on a running grid. `now` = trigger. */
+export const slotPlaySchedule = (state, slotIndex = null, now = context.currentTime) => {
   const { bar, nextBar, prevBar, remaining, progress } = barProgress(state, now);
 
   if (!hasRunningCycle(state, slotIndex)) {

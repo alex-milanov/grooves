@@ -357,20 +357,21 @@ export const toggleLoopsClick = (state) => {
   return patchLoopsTrack(state, { clickEnabled: !track.loop?.clickEnabled });
 };
 
-export const slotTogglePlayRec = (slotIndex) => (state) => {
+export const slotTogglePlayRec = (slotIndex, triggerAt = context.currentTime) => (state) => {
   const slot = getLoopSlot(state, slotIndex);
   if (!slot) return state;
 
   const process = slot.process;
   const track = getLoopsTrack(state);
   const clickOn = !!track?.loop?.clickEnabled;
+  const at = Number.isFinite(triggerAt) ? triggerAt : context.currentTime;
 
   if (process === 'record' || process === 'overdub') {
     return patchLoopSlot(state, slotIndex, { process: 'play' });
   }
 
   if (process === 'empty') {
-    const schedule = emptySlotRecordSchedule(state, clickOn);
+    const schedule = emptySlotRecordSchedule(state, clickOn, at);
     return patchLoopSlot(state, slotIndex, {
       process: 'record',
       ...schedule,
@@ -378,7 +379,7 @@ export const slotTogglePlayRec = (slotIndex) => (state) => {
   }
 
   if (process === 'play') {
-    const recordAt = nextSlotCycleTime(slot.startedAt, slot.duration, context.currentTime);
+    const recordAt = nextSlotCycleTime(slot.startedAt, slot.duration, at);
     return patchLoopSlot(state, slotIndex, {
       process: 'overdub',
       startedAt: recordAt,
@@ -386,7 +387,7 @@ export const slotTogglePlayRec = (slotIndex) => (state) => {
   }
 
   if (process === 'idle' && slotHasContent(slot)) {
-    const schedule = slotPlaySchedule(state, slotIndex);
+    const schedule = slotPlaySchedule(state, slotIndex, at);
     return patchLoopSlot(state, slotIndex, {
       process: 'play',
       ...schedule,
@@ -415,9 +416,10 @@ export const slotClear = (slotIndex) => (state) =>
     id: `slot-${slotIndex}`,
   });
 
-export const loopsTogglePlay = (state) => {
+export const loopsTogglePlay = (triggerAt = context.currentTime) => (state) => {
   const loopsTrack = getLoopsTrack(state);
   if (!loopsTrack) return state;
+  const at = Number.isFinite(triggerAt) ? triggerAt : context.currentTime;
   if (loopsTrack.transport?.playing) {
     const withSlots = mapLoopSlots(state, (slot) =>
       ['play', 'record', 'overdub'].includes(slot.process)
@@ -441,7 +443,7 @@ export const loopsTogglePlay = (state) => {
       ),
     };
   }
-  const schedule = slotPlaySchedule(state);
+  const schedule = slotPlaySchedule(state, null, at);
   const withSlots = mapLoopSlots(state, (slot) =>
     slotHasContent(slot) ? { ...slot, process: 'play', ...schedule } : slot,
   );

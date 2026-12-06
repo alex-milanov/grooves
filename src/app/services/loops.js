@@ -61,6 +61,9 @@ const playStartTimers = new Map();
 const activeRecords = new Map();
 /** @type {Set<number>} */
 const discardRecordings = new Set();
+/** UI/MIDI trigger times for play/record/overdub — set on first event, consumed on process change. */
+/** @type {Map<number, number>} */
+const pendingArmTimes = new Map();
 let inputStream = null;
 let inputDeviceId = null;
 let inputProcessMic = null;
@@ -217,9 +220,9 @@ const finishRecording = async (
     // (baseLatency + outputLatency). No silence chopping.
     const skipSeconds = getRecordLatencyCompensation();
     const preRoll = Math.max(0, Number(preRollSeconds) || 0);
-    // Late punch-in pads the head; pre-roll capture replaces that path.
-    const leadPad =
-      fixedDuration != null || preRoll > 0 ? 0 : Math.max(0, leadPadSeconds);
+    // Late punch-in pads the head; pre-roll replaces that path. Keep leadPad for
+    // overdub/fixedDuration too — zeroing it rotated overdubs vs the base layer.
+    const leadPad = preRoll > 0 ? 0 : Math.max(0, leadPadSeconds);
     // Quantize from the musical take (after pre-roll), so multi-bar length stays correct.
     const measured =
       Math.max(0, (raw.duration || 0) - skipSeconds - preRoll) + leadPad;
@@ -345,7 +348,25 @@ const cancelPendingRecord = (slotIndex, { discard = true } = {}) => {
   activeRecords.delete(slotIndex);
 };
 
-const beginRecording = async (state, slotIndex) => {
+/** Freeze trigger time on the UI/MIDI event turn (before resume / state lag). */
+export const slotArmFromEvent = (slotIndex, at = context.currentTime) => {
+  if (!Number.isFinite(slotIndex) || !Number.isFinite(at)) return;
+  pendingArmTimes.set(slotIndex, at);
+};
+
+/** Arm every slot that will start (loops track play-all). */
+export const slotsArmFromEvent = (slotIndexes, at = context.currentTime) => {
+  for (const slotIndex of slotIndexes) slotArmFromEvent(slotIndex, at);
+};
+
+const takeSlotArmTime = (slotIndex) => {
+  if (!pendingArmTimes.has(slotIndex)) return context.currentTime;
+  const at = pendingArmTimes.get(slotIndex);
+  pendingArmTimes.delete(slotIndex);
+  return at;
+};
+
+const beginRecording = async (state, slotIndex, armedAt) => {
   const slot = getLoopSlot(state, slotIndex);
   if (!slot) return;
 
@@ -356,6 +377,8 @@ const beginRecording = async (state, slotIndex) => {
   // startedAt is the musical cycle origin. If it's in the past (early punch-in),
   // start capturing now and pad the gap; if in the future, wait for that downbeat.
   const cycleOrigin = slot.startedAt;
+  // Prefer time frozen at UI/MIDI click — not after resume/getUserMedia/start.
+  const triggerAt = Number.isFinite(armedAt) ? armedAt : context.currentTime;
 
   if (track?.loop?.clickEnabled && !slot.countInSilent && slot.countInAt != null) {
     const clickEnd =
@@ -383,64 +406,60 @@ const beginRecording = async (state, slotIndex) => {
     const origin = live.startedAt ?? cycleOrigin;
     const gain = inputGainLinear(state$Ref?.getValue() ?? state);
     const recorder = createRecorder(stream, { gain, channels });
-    const now = context.currentTime;
-    const waitForOrigin = origin != null && origin > now + 0.001;
     const isOverdub = live.process === 'overdub';
     const overdubSeconds =
       isOverdub && Number.isFinite(live.duration) && live.duration > 0 ? live.duration : 0;
+
+    // Always start capture immediately (warm). Deferred setTimeout start was
+    // cold + main-thread late — loops sat behind the grid without count-in.
+    try {
+      recorder.start();
+    } catch (err) {
+      console.warn('MediaRecorder.start failed:', err);
+      return;
+    }
+
+    // Actual capture clock vs UI/MIDI trigger — pad the resume/gUM/start gap.
+    const captureAt = context.currentTime;
+    const startLag = Math.max(0, captureAt - triggerAt);
+
     let leadPadSeconds = 0;
     let preRollSeconds = 0;
-    let autoStopId = 0;
-    let timeoutId = 0;
+    if (origin != null && origin > triggerAt + 0.001) {
+      // Count-in: trim from capture head up to the downbeat (not trigger — that
+      // audio was never recorded once startLag ate into the pre-roll).
+      preRollSeconds = Math.max(0, origin - captureAt);
+    } else if (origin != null && triggerAt > origin + 0.001) {
+      // Early-bar punch-in: silence for missed cycle head + async start lag.
+      leadPadSeconds = triggerAt - origin + startLag;
+    } else {
+      // On-grid trigger: still pad resume/gUM delay so the take isn't early.
+      leadPadSeconds = startLag;
+    }
 
-    const scheduleOverdubStop = (fromTime) => {
+    const scheduleOverdubStop = (stopAt) => {
       if (overdubSeconds <= 0) return 0;
-      // Pre-roll: stop at origin + length. Late punch-in: length from actual start.
-      const stopAt =
-        waitForOrigin && origin != null
-          ? origin + overdubSeconds
-          : fromTime + overdubSeconds;
       return setTimeout(() => {
         const cur = activeRecords.get(slotIndex);
         if (cur?.recorder === recorder) cur.recorder.stop();
       }, Math.max(0, (stopAt - context.currentTime) * 1000));
     };
 
-    if (waitForOrigin) {
-      // Capture during pre/count-in so pickups before beat 1 can wrap onto
-      // the end of the last cycle (takes may be multiple bars).
-      try {
-        recorder.start();
-      } catch (err) {
-        console.warn('MediaRecorder.start failed:', err);
-        return;
-      }
-      preRollSeconds = origin - now;
-      autoStopId = scheduleOverdubStop(now);
-      activeRecords.set(slotIndex, { recorder, timeoutId: 0, autoStopId });
-    } else {
-      const startAt = origin != null ? Math.max(origin, now) : now;
-      const delayMs = Math.max(0, (startAt - now) * 1000);
-      timeoutId = setTimeout(() => {
-        const active = activeRecords.get(slotIndex);
-        if (!active || active.recorder !== recorder) return;
-        const actualStart = context.currentTime;
-        leadPadSeconds =
-          origin != null && actualStart > origin + 0.001 ? actualStart - origin : 0;
-        try {
-          recorder.start();
-        } catch (err) {
-          console.warn('MediaRecorder.start failed:', err);
-          return;
+    // Stop on a cycle boundary from `origin` (not captureAt+length — that phase-rotated
+    // the take vs the base when leadPad was also dropped in finishRecording).
+    let overdubStopAt = 0;
+    if (overdubSeconds > 0) {
+      if (origin != null) {
+        overdubStopAt = origin + overdubSeconds;
+        while (overdubStopAt <= captureAt + 0.001) {
+          overdubStopAt += overdubSeconds;
         }
-        // Schedule stop only after start — same-delay autoStop was settling an empty blob.
-        autoStopId = scheduleOverdubStop(actualStart);
-        const cur = activeRecords.get(slotIndex);
-        if (cur) cur.autoStopId = autoStopId;
-      }, delayMs);
-
-      activeRecords.set(slotIndex, { recorder, timeoutId, autoStopId: 0 });
+      } else {
+        overdubStopAt = triggerAt + overdubSeconds;
+      }
     }
+    const autoStopId = scheduleOverdubStop(overdubStopAt);
+    activeRecords.set(slotIndex, { recorder, timeoutId: 0, autoStopId });
 
     recorder.stopped.then((capture) => {
       stopBarClicks();
@@ -466,9 +485,12 @@ const beginRecording = async (state, slotIndex) => {
   }
 };
 
-const beginPlay = (state, slotIndex) => {
+const beginPlay = (state, slotIndex, armedAt) => {
   const slot = getLoopSlot(state, slotIndex);
   if (!slot || !slotHasContent(slot)) return;
+
+  // Prefer UI/MIDI trigger time so delay/phase match when start was pressed.
+  const triggerAt = Number.isFinite(armedAt) ? armedAt : context.currentTime;
 
   // Publish the loop timeline as the session clock when nothing else has.
   if (slot.startedAt != null && (state.transport?.startTime ?? 0) <= 0) {
@@ -480,11 +502,12 @@ const beginPlay = (state, slotIndex) => {
       const s = state$Ref?.getValue();
       const sl = getLoopSlot(s, slotIndex);
       if (sl?.process !== 'play' || !slotHasContent(sl)) return;
+      // Live clock for the actual AudioBufferSource start; schedule used triggerAt.
       startSlotPlayback(s, slotIndex, context.currentTime);
     });
   };
 
-  const { when } = slotPlaybackTiming(slot, context.currentTime);
+  const { when } = slotPlaybackTiming(slot, triggerAt);
   const delayMs = Math.max(0, (when - context.currentTime) * 1000);
   if (delayMs > 1) {
     clearPlayStartTimer(slotIndex);
@@ -496,7 +519,8 @@ const beginPlay = (state, slotIndex) => {
 
 const handleProcessChange = (state, slotIndex, process) => {
   if (process === 'record' || process === 'overdub') {
-    resume().then(() => beginRecording(state, slotIndex));
+    const armedAt = takeSlotArmTime(slotIndex);
+    resume().then(() => beginRecording(state, slotIndex, armedAt));
     return;
   }
 
@@ -512,7 +536,7 @@ const handleProcessChange = (state, slotIndex, process) => {
       return;
     }
     if (slotHasContent(getLoopSlot(state, slotIndex))) {
-      beginPlay(state, slotIndex);
+      beginPlay(state, slotIndex, takeSlotArmTime(slotIndex));
     }
     return;
   }

@@ -54,6 +54,7 @@ import {
 import { fitLibraryLoopToSlot } from '../util/loop-tempo';
 import { init as midiInit, parseMidiMsg } from '../util/midi';
 import { context, play, resume, samples, whenRunning } from './audio';
+import { slotArmFromEvent } from './loops';
 import { getDrumsRecordTiming } from './sequencer';
 import mpkMiniIv from './midi/maps/mpk-mini-iv';
 
@@ -301,9 +302,13 @@ const runCommand = (state, cmd) => {
       if (!acceptTransport()) return;
       sessionStop();
       return;
-    case 'loops.playRec':
-      resume().then(() => dispatch(slotTogglePlayRec(cmd.slot)));
+    case 'loops.playRec': {
+      // Freeze before resume — dispatch may land a turn later.
+      const at = context.currentTime;
+      slotArmFromEvent(cmd.slot, at);
+      resume().then(() => dispatch(slotTogglePlayRec(cmd.slot, at)));
       return;
+    }
     case 'loops.stop':
       dispatch(slotStop(cmd.slot));
       return;

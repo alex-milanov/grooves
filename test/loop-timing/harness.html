@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>grooves loop timing harness</title>
+    <style>
+      body {
+        font: 14px/1.4 ui-monospace, monospace;
+        margin: 1.5rem;
+        max-width: 56rem;
+      }
+      pre {
+        background: #111;
+        color: #ddd;
+        padding: 1rem;
+        overflow: auto;
+        max-height: 70vh;
+      }
+      button {
+        font: inherit;
+        padding: 0.4rem 0.8rem;
+        margin-right: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Loop timing harness (Web Audio)</h1>
+    <p>
+      Real <code>AudioContext</code> + ScriptProcessor PCM loopback (grooves capture path).
+      Solo punches, hot overdub, then <strong>two slots side by side</strong>: slot&nbsp;1 plays;
+      you hit record slightly late (same cycle); slot&nbsp;2 “performs” clicks when slot&nbsp;1
+      markers are <em>heard</em> (grid + output latency); late-start leadPad + latency skip
+      trim the take; both loops are compared over several cycles.
+    </p>
+    <p>
+      <button id="run">Run measurement</button>
+      <span id="status">idle</span>
+    </p>
+    <pre id="out">Click Run.</pre>
+    <script type="module">
+      const status = document.getElementById('status');
+      const out = document.getElementById('out');
+      const setStatus = (s) => {
+        status.textContent = s;
+      };
+
+      const ms = (s) => Math.round(s * 1e6) / 1e3;
+      const mod = (n, m) => ((n % m) + m) % m;
+      const sleep = (t) => new Promise((r) => setTimeout(r, t));
+      /** Same as grooves `CYCLE_EDGE` — early-bar / hot punch still uses this cycle's origin. */
+      const CYCLE_EDGE = 0.125;
+
+      const peakIndex = (buffer, threshold = 0.15) => {
+        const data = buffer.getChannelData(0);
+        let best = -1;
+        let bestAbs = threshold;
+        for (let i = 0; i < data.length; i++) {
+          const a = Math.abs(data[i]);
+          if (a >= bestAbs) {
+            bestAbs = a;
+            best = i;
+          }
+        }
+        return best;
+      };
+
+      /** Local maxima spaced at least `minGap` samples apart. */
+      const findPeaks = (buffer, { threshold = 0.15, minGapSamples } = {}) => {
+        const data = buffer.getChannelData(0);
+        const gap = Math.max(1, minGapSamples | 0);
+        const peaks = [];
+        let i = 0;
+        while (i < data.length) {
+          if (Math.abs(data[i]) < threshold) {
+            i++;
+            continue;
+          }
+          let best = i;
+          let bestAbs = Math.abs(data[i]);
+          const end = Math.min(data.length, i + gap);
+          for (let j = i + 1; j < end; j++) {
+            const a = Math.abs(data[j]);
+            if (a > bestAbs) {
+              bestAbs = a;
+              best = j;
+            }
+          }
+          peaks.push(best);
+          i = best + gap;
+        }
+        return peaks;
+      };
+
+      const trimPadBuffer = (ctx, buffer, targetSeconds, leadPadSeconds = 0, skipSeconds = 0) => {
+        const sr = buffer.sampleRate;
+        const targetLength = Math.max(1, Math.round(targetSeconds * sr));
+        const leadSamples = Math.max(0, Math.min(targetLength, Math.round(leadPadSeconds * sr)));
+        const skipSamples = Math.max(0, Math.min(buffer.length, Math.round(skipSeconds * sr)));
+        const outBuf = ctx.createBuffer(1, targetLength, sr);
+        const src = buffer.getChannelData(0);
+        const dst = outBuf.getChannelData(0);
+        const copyLen = Math.min(buffer.length - skipSamples, targetLength - leadSamples);
+        if (copyLen > 0) dst.set(src.subarray(skipSamples, skipSamples + copyLen), leadSamples);
+        return outBuf;
+      };
+
+      const createPcmRecorder = (ctx, stream) => {
+        const source = ctx.createMediaStreamSource(stream);
+        const gain = ctx.createGain();
+        gain.gain.value = 1;
+        const sink = ctx.createGain();
+        sink.gain.value = 0;
+        const proc = ctx.createScriptProcessor(4096, 1, 1);
+        const chunks = [];
+        let recording = false;
+        let started = false;
+        let settled = false;
+        let resolveStopped;
+        const stopped = new Promise((r) => {
+          resolveStopped = r;
+        });
+
+        proc.onaudioprocess = (ev) => {
+          if (!recording || settled) return;
+          chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        };
+        source.connect(gain);
+        gain.connect(proc);
+        proc.connect(sink);
+        sink.connect(ctx.destination);
+
+        const teardown = () => {
+          try {
+            proc.disconnect();
+            gain.disconnect();
+            source.disconnect();
+            sink.disconnect();
+          } catch (_) {
+            /* noop */
+          }
+          proc.onaudioprocess = null;
+        };
+
+        return {
+          start() {
+            if (settled || started) return;
+            started = true;
+            recording = true;
+          },
+          stop() {
+            if (settled) return;
+            recording = false;
+            settled = true;
+            teardown();
+            const length = chunks.reduce((n, c) => n + c.length, 0);
+            const buffer = ctx.createBuffer(1, Math.max(1, length), ctx.sampleRate);
+            if (length > 0) {
+              const dst = buffer.getChannelData(0);
+              let o = 0;
+              for (const c of chunks) {
+                dst.set(c, o);
+                o += c.length;
+              }
+            }
+            resolveStopped(buffer);
+          },
+          stopped,
+        };
+      };
+
+      const scheduleClick = (ctx, dest, when, freq = 1000) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, Math.max(0, when));
+        g.gain.exponentialRampToValueAtTime(0.85, when + 0.001);
+        g.gain.exponentialRampToValueAtTime(0.0001, when + 0.018);
+        osc.connect(g);
+        g.connect(dest);
+        osc.start(when);
+        osc.stop(when + 0.025);
+      };
+
+      /** Offline-rendered base loop: `markerCount` evenly spaced clicks. */
+      const buildBaseLoop = async (ctx, { duration, markerCount, freq = 660 }) => {
+        const sr = ctx.sampleRate;
+        const length = Math.max(1, Math.round(duration * sr));
+        const offline = new OfflineAudioContext(1, length, sr);
+        const spacing = duration / markerCount;
+        for (let k = 0; k < markerCount; k++) {
+          scheduleClick(offline, offline.destination, k * spacing + 0.001, freq);
+        }
+        return offline.startRendering();
+      };
+
+      const waitUntil = async (ctx, predicate, timeoutMs = 3000) => {
+        const t0 = performance.now();
+        while (performance.now() - t0 < timeoutMs) {
+          if (predicate(ctx.currentTime)) return ctx.currentTime;
+          await sleep(4);
+        }
+        throw new Error('waitUntil timeout');
+      };
+
+      // --- Suite A: cold solo punch (existing) ---------------------------------
+
+      const runSoloPunch = async ({
+        label,
+        armDelayMs = 0,
+        applyLeadPad = true,
+        applyLatencySkip = true,
+      }) => {
+        const ctx = new AudioContext();
+        await ctx.resume();
+        const dest = ctx.createMediaStreamDestination();
+        const recorder = createPcmRecorder(ctx, dest.stream);
+
+        const triggerAt = ctx.currentTime;
+        if (armDelayMs > 0) await sleep(armDelayMs);
+        recorder.start();
+        const captureAt = ctx.currentTime;
+        const startLag = Math.max(0, captureAt - triggerAt);
+
+        const impulseAt = captureAt + 0.08;
+        scheduleClick(ctx, dest, impulseAt);
+        const stopAt = impulseAt + 0.35;
+        await sleep(Math.max(0, (stopAt - ctx.currentTime) * 1000) + 30);
+        recorder.stop();
+        const raw = await recorder.stopped;
+
+        const baseLatency = Number(ctx.baseLatency) || 0;
+        const outputLatency = Number(ctx.outputLatency) || 0;
+        const latencySkip = applyLatencySkip ? baseLatency + outputLatency : 0;
+        const leadPad = applyLeadPad ? startLag : 0;
+        const trimmed = trimPadBuffer(ctx, raw, raw.duration + leadPad, leadPad, latencySkip);
+        const sr = raw.sampleRate;
+        const rawPeak = peakIndex(raw);
+        const trimPeak = peakIndex(trimmed);
+        const rawPeakWall = rawPeak >= 0 ? captureAt + rawPeak / sr : null;
+        const trimPeakBufferTime = trimPeak >= 0 ? trimPeak / sr : null;
+        const idealTrimPeakTime = impulseAt - triggerAt - latencySkip + leadPad;
+
+        const report = {
+          suite: 'solo',
+          label,
+          sampleRate: sr,
+          baseLatencyMs: ms(baseLatency),
+          outputLatencyMs: ms(outputLatency),
+          armDelayMs,
+          startLagMs: ms(startLag),
+          leadPadMs: ms(leadPad),
+          latencySkipMs: ms(latencySkip),
+          rawPeakErrorVsImpulseMs: rawPeakWall != null ? ms(rawPeakWall - impulseAt) : null,
+          trimPeakErrorMs:
+            trimPeakBufferTime != null ? ms(trimPeakBufferTime - idealTrimPeakTime) : null,
+          spBlockMs: ms(4096 / sr),
+        };
+        await ctx.close();
+        return report;
+      };
+
+      // --- Suite B: base loop playing → hot overdub record --------------------
+
+      /**
+       * Wait until we're `punchPhase` into a cycle (0 < punchPhase < CYCLE_EDGE),
+       * then return that cycle's origin — record still counts as this cycle (prevBar).
+       */
+      const waitHotPunch = async (ctx, startedAt, cycleDuration, punchPhase) => {
+        if (!(punchPhase > 0 && punchPhase < CYCLE_EDGE)) {
+          throw new Error(
+            `punchPhase ${punchPhase} must be in (0, ${CYCLE_EDGE}) for same-cycle hot record`,
+          );
+        }
+        await waitUntil(ctx, (now) => now >= startedAt + cycleDuration * 1.02);
+        await waitUntil(ctx, (now) => {
+          const elapsed = now - startedAt;
+          const origin = startedAt + Math.floor(elapsed / cycleDuration) * cycleDuration;
+          const phase = (now - origin) / cycleDuration;
+          return phase >= punchPhase && phase < CYCLE_EDGE;
+        });
+        const now = ctx.currentTime;
+        const origin = startedAt + Math.floor((now - startedAt) / cycleDuration) * cycleDuration;
+        const triggerAt = now;
+        const triggerPhase = (triggerAt - origin) / cycleDuration;
+        if (triggerPhase >= CYCLE_EDGE) {
+          throw new Error(
+            `hot punch landed at phase ${triggerPhase} (≥ CYCLE_EDGE) — would be next-bar, not same cycle`,
+          );
+        }
+        return { origin, triggerAt, triggerPhase, sameCycle: true };
+      };
+
+      /**
+       * 1) Slot gets a base loop (evenly spaced markers), playing with loop=true.
+       * 2) Hit record slightly after the downbeat but still inside CYCLE_EDGE so
+       *    origin = this cycle (not next bar); optional armDelay; schedule markers;
+       *    stop at origin+duration; trim like grooves.
+       */
+      const runHotOverdub = async ({
+        label,
+        /** Fraction into the cycle when we punch — must stay < CYCLE_EDGE (same cycle). */
+        punchPhase = 0.05,
+        armDelayMs = 0,
+        cycleDuration = 0.5,
+        markerCount = 4,
+        applyLeadPad = true,
+        applyLatencySkip = true,
+      }) => {
+        const ctx = new AudioContext();
+        await ctx.resume();
+        const sr = ctx.sampleRate;
+        const spacing = cycleDuration / markerCount;
+
+        // Layer 1 — base loop already in the slot, playing.
+        const baseBuffer = await buildBaseLoop(ctx, {
+          duration: cycleDuration,
+          markerCount,
+          freq: 660,
+        });
+        const baseGain = ctx.createGain();
+        baseGain.gain.value = 0; // silent monitor; timing only
+        baseGain.connect(ctx.destination);
+        const baseSource = ctx.createBufferSource();
+        baseSource.buffer = baseBuffer;
+        baseSource.loop = true;
+        baseSource.connect(baseGain);
+        const baseStartedAt = ctx.currentTime + 0.05;
+        baseSource.start(baseStartedAt);
+
+        // Slightly late hit, still same cycle (origin = prevBar / this downbeat).
+        const {
+          origin,
+          triggerAt,
+          triggerPhase,
+          sameCycle,
+        } = await waitHotPunch(ctx, baseStartedAt, cycleDuration, punchPhase);
+
+        // Overdub input path (only overdub clicks — not the base mix).
+        const dest = ctx.createMediaStreamDestination();
+        const recorder = createPcmRecorder(ctx, dest.stream);
+
+        if (armDelayMs > 0) await sleep(armDelayMs);
+        recorder.start();
+        const captureAt = ctx.currentTime;
+        const startLag = Math.max(0, captureAt - triggerAt);
+
+        const baseLatency = Number(ctx.baseLatency) || 0;
+        const outputLatency = Number(ctx.outputLatency) || 0;
+        const hearDelay = baseLatency + outputLatency;
+        const latencySkip = applyLatencySkip ? hearDelay : 0;
+        // Same-cycle hot: pad from this cycle's origin through capture (missed head + startLag).
+        const leadPad = applyLeadPad ? Math.max(0, triggerAt - origin) + startLag : 0;
+
+        // Perform when slot 1 markers are *heard* (grid + monitor latency), not raw grid.
+        const scheduled = [];
+        for (let k = 0; k < markerCount; k++) {
+          const gridWhen = origin + k * spacing + 0.001;
+          const hearWhen = gridWhen + hearDelay;
+          if (hearWhen > captureAt + 0.002 && hearWhen < origin + cycleDuration + hearDelay) {
+            scheduleClick(ctx, dest, hearWhen, 1400);
+            scheduled.push({
+              index: k,
+              phase: k / markerCount,
+              gridWhen,
+              hearWhen,
+              when: hearWhen,
+            });
+          }
+        }
+
+        const stopAt = origin + cycleDuration + hearDelay;
+        await sleep(Math.max(0, (stopAt - ctx.currentTime) * 1000) + 40);
+        recorder.stop();
+        const raw = await recorder.stopped;
+
+        try {
+          baseSource.stop();
+        } catch (_) {
+          /* noop */
+        }
+
+        const trimmed = trimPadBuffer(ctx, raw, cycleDuration, leadPad, latencySkip);
+        const minGap = Math.round((spacing * 0.45) * sr);
+        const rawPeaks = findPeaks(raw, { minGapSamples: minGap });
+        const trimPeaks = findPeaks(trimmed, { minGapSamples: minGap });
+        const basePeaks = findPeaks(baseBuffer, { minGapSamples: minGap });
+
+        // Expected trim peak times: grid phase k, after pad/skip placement.
+        // Audio at wall `when` → buffer time ≈ when - captureAt - latencySkip + leadPad
+        // with origin-based pad: leadPad ≈ (triggerAt-origin)+startLag ⇒
+        // ideal ≈ when - origin - latencySkip  (for on-grid when = origin+k*spacing)
+        // Wall W → buffer: with hot pad leadPad=captureAt−origin ⇒ W−origin−skip.
+        const markers = scheduled.map((s, i) => {
+          const ideal = applyLeadPad ? s.when - origin - latencySkip : s.when - captureAt;
+          const peak = trimPeaks[i];
+          const actual = peak != null ? peak / sr : null;
+          return {
+            index: s.index,
+            phase: s.phase,
+            scheduledWhen: s.when,
+            idealBufferTimeMs: ms(ideal),
+            actualBufferTimeMs: actual != null ? ms(actual) : null,
+            errorMs: actual != null ? ms(actual - ideal) : null,
+          };
+        });
+
+        const errors = markers.map((m) => m.errorMs).filter((e) => e != null);
+        const meanAbs =
+          errors.length > 0
+            ? errors.reduce((a, b) => a + Math.abs(b), 0) / errors.length
+            : null;
+        const report = {
+          suite: 'hot-overdub',
+          label,
+          sampleRate: sr,
+          cycleDurationMs: ms(cycleDuration),
+          markerCount,
+          spacingMs: ms(spacing),
+          punchPhase,
+          triggerPhase,
+          sameCycle,
+          cycleEdge: CYCLE_EDGE,
+          originMode: 'same-cycle',
+          performMode: 'hear-markers',
+          baseStartedAt,
+          origin,
+          triggerAt,
+          captureAt,
+          startLagMs: ms(startLag),
+          leadPadMs: ms(leadPad),
+          hearDelayMs: ms(hearDelay),
+          latencySkipMs: ms(latencySkip),
+          baseLatencyMs: ms(baseLatency),
+          outputLatencyMs: ms(outputLatency),
+          spBlockMs: ms(4096 / sr),
+          armDelayMs,
+          applyLeadPad,
+          applyLatencySkip,
+          scheduledCount: scheduled.length,
+          basePeakCount: basePeaks.length,
+          rawPeakCount: rawPeaks.length,
+          trimPeakCount: trimPeaks.length,
+          markers,
+          meanAbsErrorMs: meanAbs != null ? Math.round(meanAbs * 1000) / 1000 : null,
+          maxAbsErrorMs: errors.length ? Math.max(...errors.map((e) => Math.abs(e))) : null,
+        };
+
+        await ctx.close();
+        return report;
+      };
+
+      /** Offline-render a looping buffer for `cycles` periods from buffer head. */
+      const renderLooping = async (templateCtx, buffer, duration, cycles) => {
+        const sr = templateCtx.sampleRate;
+        const length = Math.max(1, Math.round(cycles * duration * sr));
+        const offline = new OfflineAudioContext(1, length, sr);
+        const src = offline.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+        src.connect(offline.destination);
+        src.start(0);
+        return offline.startRendering();
+      };
+
+      /**
+       * Slot 1 plays; hit record slightly late (same cycle); slot 2 sounds when slot 1
+       * markers are heard; leadPad trims the late start; latency skip undoes monitor lag.
+       * Then both play side by side for N cycles — compare marker times.
+       */
+      const runSideBySideSlots = async ({
+        label,
+        punchPhase = 0.05,
+        armDelayMs = 0,
+        cycleDuration = 0.5,
+        markerCount = 4,
+        cycles = 4,
+        applyLeadPad = true,
+        applyLatencySkip = true,
+      }) => {
+        const ctx = new AudioContext();
+        await ctx.resume();
+        const sr = ctx.sampleRate;
+        const spacing = cycleDuration / markerCount;
+        const minGap = Math.round(spacing * 0.45 * sr);
+
+        const baseLatency = Number(ctx.baseLatency) || 0;
+        const outputLatency = Number(ctx.outputLatency) || 0;
+        const hearDelay = baseLatency + outputLatency;
+
+        // --- Slot 1: add base loop, start playing (audible monitor path) ---
+        const slot1 = await buildBaseLoop(ctx, {
+          duration: cycleDuration,
+          markerCount,
+          freq: 660,
+        });
+        const slot1Gain = ctx.createGain();
+        slot1Gain.gain.value = 0.0001; // keep graph in output path; timing via hearDelay
+        slot1Gain.connect(ctx.destination);
+        const slot1Source = ctx.createBufferSource();
+        slot1Source.buffer = slot1;
+        slot1Source.loop = true;
+        slot1Source.connect(slot1Gain);
+        const slot1StartedAt = ctx.currentTime + 0.05;
+        slot1Source.start(slot1StartedAt);
+
+        // --- Slot 2: hit record slightly off the downbeat, still same cycle ---
+        const {
+          origin,
+          triggerAt,
+          triggerPhase,
+          sameCycle,
+        } = await waitHotPunch(ctx, slot1StartedAt, cycleDuration, punchPhase);
+
+        const dest = ctx.createMediaStreamDestination();
+        const recorder = createPcmRecorder(ctx, dest.stream);
+        if (armDelayMs > 0) await sleep(armDelayMs);
+        recorder.start();
+        const captureAt = ctx.currentTime;
+        const startLag = Math.max(0, captureAt - triggerAt);
+
+        const latencySkip = applyLatencySkip ? hearDelay : 0;
+        // Late start → silence for the missed head of this cycle (+ arm lag).
+        const leadPad = applyLeadPad ? Math.max(0, triggerAt - origin) + startLag : 0;
+
+        // Sound when you *hear* slot 1's markers (grid + monitor latency).
+        const scheduled = [];
+        for (let k = 0; k < markerCount; k++) {
+          const gridWhen = origin + k * spacing + 0.001;
+          const hearWhen = gridWhen + hearDelay;
+          if (hearWhen > captureAt + 0.002 && hearWhen < origin + cycleDuration + hearDelay) {
+            scheduleClick(ctx, dest, hearWhen, 1400);
+            scheduled.push({
+              index: k,
+              phase: k / markerCount,
+              gridWhen,
+              hearWhen,
+              when: hearWhen,
+            });
+          }
+        }
+
+        // Hold through the last heard marker, then trim to one musical cycle.
+        const stopAt = origin + cycleDuration + hearDelay;
+        await sleep(Math.max(0, (stopAt - ctx.currentTime) * 1000) + 40);
+        recorder.stop();
+        const raw = await recorder.stopped;
+        try {
+          slot1Source.stop();
+        } catch (_) {
+          /* noop */
+        }
+
+        const slot2 = trimPadBuffer(ctx, raw, cycleDuration, leadPad, latencySkip);
+
+        // --- Side by side: render both looping for N cycles, compare peaks ---
+        const rendered1 = await renderLooping(ctx, slot1, cycleDuration, cycles);
+        const rendered2 = await renderLooping(ctx, slot2, cycleDuration, cycles);
+        const peaks1 = findPeaks(rendered1, { minGapSamples: minGap });
+        const peaks2 = findPeaks(rendered2, { minGapSamples: minGap });
+
+        /** Match peaks to grid slots by nearest expected phase (not array index). */
+        const assignToGrid = (relTimes) => {
+          const slots = Array.from({ length: markerCount }, () => null);
+          for (const t of relTimes) {
+            const idx = Math.min(
+              markerCount - 1,
+              Math.max(0, Math.round(t / spacing)),
+            );
+            const expected = idx * spacing;
+            if (
+              slots[idx] == null ||
+              Math.abs(t - expected) < Math.abs(slots[idx] - expected)
+            ) {
+              slots[idx] = t;
+            }
+          }
+          return slots;
+        };
+
+        const cycleReports = [];
+        for (let c = 0; c < cycles; c++) {
+          const t0 = c * cycleDuration;
+          const t1 = (c + 1) * cycleDuration;
+          const inCycle = (peaks, tStart, tEnd) =>
+            peaks
+              .map((p) => p / sr)
+              .filter((t) => t >= tStart - 0.001 && t < tEnd - 0.001)
+              .map((t) => t - tStart);
+
+          const a = assignToGrid(inCycle(peaks1, t0, t1));
+          const b = assignToGrid(inCycle(peaks2, t0, t1));
+          const pairErrors = [];
+          const pairs = [];
+          for (let i = 0; i < markerCount; i++) {
+            if (a[i] == null || b[i] == null) continue;
+            const err = ms(b[i] - a[i]);
+            pairErrors.push(err);
+            pairs.push({
+              grid: i,
+              slot1Ms: ms(a[i]),
+              slot2Ms: ms(b[i]),
+              errorMs: err,
+            });
+          }
+          cycleReports.push({
+            cycle: c,
+            slot1Peaks: a.map((t) => (t == null ? null : ms(t))),
+            slot2Peaks: b.map((t) => (t == null ? null : ms(t))),
+            pairs,
+            pairErrorMs: pairErrors,
+            meanPairErrorMs:
+              pairErrors.length > 0
+                ? Math.round(
+                    (pairErrors.reduce((s, e) => s + e, 0) / pairErrors.length) * 1000,
+                  ) / 1000
+                : null,
+          });
+        }
+
+        const means = cycleReports
+          .map((r) => r.meanPairErrorMs)
+          .filter((e) => e != null);
+        const firstMean = means[0];
+        const lastMean = means[means.length - 1];
+
+        const report = {
+          suite: 'side-by-side',
+          label,
+          sampleRate: sr,
+          cycleDurationMs: ms(cycleDuration),
+          markerCount,
+          spacingMs: ms(spacing),
+          cycles,
+          punchPhase,
+          triggerPhase,
+          sameCycle,
+          cycleEdge: CYCLE_EDGE,
+          originMode: 'same-cycle',
+          slot1StartedAt,
+          origin,
+          triggerAt,
+          captureAt,
+          startLagMs: ms(startLag),
+          leadPadMs: ms(leadPad),
+          hearDelayMs: ms(hearDelay),
+          latencySkipMs: ms(latencySkip),
+          baseLatencyMs: ms(baseLatency),
+          outputLatencyMs: ms(outputLatency),
+          spBlockMs: ms(4096 / sr),
+          armDelayMs,
+          applyLeadPad,
+          applyLatencySkip,
+          performMode: 'hear-markers',
+          scheduledCount: scheduled.length,
+          slot1PeakCount: findPeaks(slot1, { minGapSamples: minGap }).length,
+          slot2PeakCount: findPeaks(slot2, { minGapSamples: minGap }).length,
+          rendered1PeakCount: peaks1.length,
+          rendered2PeakCount: peaks2.length,
+          cycleReports,
+          /** After hear-aligned perform + leadPad + skip, should be near 0 (SP residual). */
+          meanOffsetCycle0Ms: firstMean ?? null,
+          meanOffsetLastCycleMs: lastMean ?? null,
+          driftAcrossCyclesMs:
+            firstMean != null && lastMean != null
+              ? Math.round((lastMean - firstMean) * 1000) / 1000
+              : null,
+        };
+
+        await ctx.close();
+        return report;
+      };
+
+      const run = async () => {
+        setStatus('running…');
+        out.textContent = 'Measuring…';
+        try {
+          const solo = [
+            await runSoloPunch({ label: 'solo: immediate arm, pad+skip', armDelayMs: 0 }),
+            await runSoloPunch({ label: 'solo: armDelay 40ms, pad+skip', armDelayMs: 40 }),
+            await runSoloPunch({
+              label: 'solo: armDelay 40ms, NO pad (jls-like)',
+              armDelayMs: 40,
+              applyLeadPad: false,
+              applyLatencySkip: false,
+            }),
+          ];
+
+          const overdub = [
+            await runHotOverdub({
+              label: 'hot: punch~5%, hear-perform, arm 0, pad+skip',
+              punchPhase: 0.05,
+              armDelayMs: 0,
+            }),
+            await runHotOverdub({
+              label: 'hot: punch~5%, hear-perform, arm 40ms, pad+skip',
+              punchPhase: 0.05,
+              armDelayMs: 40,
+            }),
+            await runHotOverdub({
+              label: 'hot: punch~8%, hear-perform, arm 40ms, NO pad/skip',
+              punchPhase: 0.08,
+              armDelayMs: 40,
+              applyLeadPad: false,
+              applyLatencySkip: false,
+            }),
+          ];
+
+          const sideBySide = [
+            // Late hit, same cycle; perform to heard slot1 markers; trim late start.
+            await runSideBySideSlots({
+              label: 'sxs: hot~5%, hear-perform, arm 0, pad+skip',
+              punchPhase: 0.05,
+              armDelayMs: 0,
+              cycles: 4,
+            }),
+            await runSideBySideSlots({
+              label: 'sxs: hot~8%, hear-perform, arm 40ms, pad+skip',
+              punchPhase: 0.08,
+              armDelayMs: 40,
+              cycles: 4,
+            }),
+            await runSideBySideSlots({
+              label: 'sxs: hot~10%, hear-perform, arm 0, pad+skip',
+              punchPhase: 0.1,
+              armDelayMs: 0,
+              cycles: 4,
+            }),
+            await runSideBySideSlots({
+              label: 'sxs: hot~5%, hear-perform, arm 40ms, NO pad/skip',
+              punchPhase: 0.05,
+              armDelayMs: 40,
+              cycles: 4,
+              applyLeadPad: false,
+              applyLatencySkip: false,
+            }),
+          ];
+
+          window.__loopTimingReport = {
+            at: new Date().toISOString(),
+            userAgent: navigator.userAgent,
+            cases: [...solo, ...overdub, ...sideBySide],
+            solo,
+            overdub,
+            sideBySide,
+          };
+
+          out.textContent = JSON.stringify(window.__loopTimingReport, null, 2);
+          setStatus('done');
+          return window.__loopTimingReport;
+        } catch (err) {
+          setStatus('error');
+          out.textContent = String(err && err.stack ? err.stack : err);
+          throw err;
+        }
+      };
+
+      document.getElementById('run').addEventListener('click', () => {
+        run().catch(console.error);
+      });
+
+      window.__runLoopTimingHarness = run;
+    </script>
+  </body>
+</html>

@@ -33,6 +33,8 @@ import {
   INPUT_GAIN_DB_MIN,
   setRecordingInputGainDb,
 } from '../../../state/settings';
+import { context } from '../../../services/audio';
+import { slotArmFromEvent, slotsArmFromEvent } from '../../../services/loops';
 import dropdown, { caret } from '../../components/dropdown';
 import inputLevel from '../../components/input-level';
 
@@ -221,7 +223,9 @@ const slotStrip = (state, index) => {
         on: {
           click: (ev) => {
             ev.stopPropagation();
-            dispatch(slotTogglePlayRec(index));
+            const at = context.currentTime;
+            slotArmFromEvent(index, at);
+            dispatch(slotTogglePlayRec(index, at));
           },
         },
       },
@@ -294,7 +298,17 @@ export default (state) => {
             'aria-label': loopsPlaying ? 'Pause loops track' : 'Play all loops',
             'aria-pressed': String(loopsPlaying),
           },
-          on: { click: () => dispatch(loopsTogglePlay) },
+          on: {
+            click: () => {
+              const at = context.currentTime;
+              const slots = getLoopsTrack(state)?.loop?.slots ?? [];
+              slotsArmFromEvent(
+                slots.flatMap((slot, i) => (slotHasContent(slot) ? [i] : [])),
+                at,
+              );
+              dispatch(loopsTogglePlay(at));
+            },
+          },
         },
         [i(loopsPlaying ? '.fa.fa-pause' : '.fa.fa-play')],
       ),
