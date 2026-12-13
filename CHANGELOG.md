@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+
+- MediaDevices inventory silo (`state.devices`) with poll + Settings → Audio / loops input pickers
+- Cap `MicPermission` plugin (`RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS`) before getUserMedia
+- `./bin/start.sh --android --wifi` / `bin/adb-wifi.sh`: adb over WiFi so USB can go to an audio interface
+- Cap HMR via `adb reverse` → `http://127.0.0.1:37853` (secure context for mic)
+- Theme helpers: `.w-100`, `.btn-group` / `.active`; Settings Audio jam-style fieldsets
+- Cap Settings → Audio: single Devices list (system routes, not separate I/O)
+
+### Changed
+
+- FreeSound / chat side pane stretch-to-main list scrolling; workspace refit on Settings tab change
+- Cap load-mode: `http://` loopback counts as HMR (packaged stays `https://localhost`)
+- Separate Parcel caches for desktop HTTPS vs Cap HTTP (avoids `wss://LAN:37853` HMR bleed)
+
+### Fixed
+
+- Cap HMR host uses `127.0.0.1` (not `localhost`/`::1`) with reverse; pin `ANDROID_SERIAL` / Cap `--target` when USB+WiFi both listed
+
 ## [0.12.0] - 2026-12-05
 
 ### Added

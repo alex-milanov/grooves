@@ -50,11 +50,11 @@
 
 @mixin btn-base {
   font-family: inherit;
-  font-size: var(--app-font-size-base);
+  font-size: 0.75em;
   border: none;
   border-radius: var(--app-radius-control);
   cursor: pointer;
-  padding: 10px 16px;
+  padding: 0.35em 0.75em;
   box-shadow: var(--app-btn-shadow);
   transition:
     transform 0.1s,

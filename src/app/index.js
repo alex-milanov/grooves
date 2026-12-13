@@ -20,6 +20,8 @@ import mediaSession from './services/media-session';
 import wakeLock from './services/wake-lock';
 import midi from './services/midi';
 import audioGate from './services/audio-gate';
+import devices from './services/devices';
+
 // ui
 import ui from './ui';
 
@@ -39,6 +41,7 @@ mediaSession.start({ state$ });
 wakeLock.start({ state$ });
 midi.start({ state$ });
 audioGate.start();
+devices.start({state$});
 
 // Cap: remember Parcel origin while on HMR so static→dev can return
 rememberHmrUrlFromLocation();
@@ -71,6 +74,7 @@ if (module.hot) {
     wakeLock.stop();
     midi.stop();
     audioGate.stop();
+    devices.stop();
     patchSubscription.unsubscribe();
     state$.complete();
     vnode$.complete();

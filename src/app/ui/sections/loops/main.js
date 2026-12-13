@@ -265,7 +265,7 @@ export default (state) => {
   const inputId = loopsTrack?.loop?.inputId ?? 'default';
   const processMic = !!loopsTrack?.loop?.processMic;
   const inputMono = loopsTrack?.loop?.inputChannels === 'mono';
-  const devices = state.ui?.loops?.inputDevices ?? [];
+  const devices = (state.devices ?? []).filter((d) => d.kind === 'audioinput');
   const gainDb = state.settings?.recording?.inputGainDb ?? INPUT_GAIN_DB_DEFAULT;
 
   const inputItems = [

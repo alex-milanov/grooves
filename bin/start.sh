@@ -3,13 +3,16 @@
 #
 # Usage:
 #   ./bin/start.sh                         # HTTPS :37852 (desktop) + HTTP :37853
-#   ./bin/start.sh --android               # + Cap live-reload → HTTP :37853
+#   ./bin/start.sh --android               # + Cap live-reload via adb reverse → http://127.0.0.1:37853
+#   ./bin/start.sh --android --wifi        # same + adb over WiFi (unplug USB for audio I/O)
 #   ./bin/start.sh --android --no-hmr      # Cap against bundled dist (HMR off)
 #
 # Env:
 #   PARCEL_HTTPS_PORT  desktop HTTPS (default 37852)
 #   PARCEL_PORT        Cap HTTP live-reload (default 37853; --port overrides)
-#   CAP_DEV_HOST       LAN IP for Cap live-reload
+#   CAP_DEV_HOST       Cap live-reload host (default: 127.0.0.1 + adb reverse; set LAN IP to skip reverse)
+#   ADB_WIFI_IP        phone LAN IP for --wifi reconnect (no USB)
+#   ADB_TCP_PORT       phone adb tcp port (default 5555)
 #
 set -euo pipefail
 
@@ -18,31 +21,56 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$PROJECT_ROOT"
 # shellcheck source=inc/common.sh
 source "$SCRIPT_DIR/inc/common.sh"
+# shellcheck source=inc/adb-wifi.sh
+source "$SCRIPT_DIR/inc/adb-wifi.sh"
 
 DO_ANDROID=0
 DO_HMR=1
+DO_WIFI=0
+WIFI_IP=
 PARCEL_HTTPS_PORT="${PARCEL_HTTPS_PORT:-37852}"
 PARCEL_PORT="${PARCEL_PORT:-37853}"
 PARCEL_HTTP_PID=
 PARCEL_HTTPS_PID=
 CHILD_PIDS=()
+ADB_REVERSE_PORT=
 
 usage() {
-  echo "Usage: $0 [--android] [--hmr|--no-hmr] [--port N] [--help]"
+  echo "Usage: $0 [--android] [--wifi [IP]] [--hmr|--no-hmr] [--port N] [--help]"
   echo ""
   echo "  Starts Parcel HTTPS :${PARCEL_HTTPS_PORT} (desktop) and HTTP :${PARCEL_PORT} (Cap)."
   echo ""
-  echo "  --android    Cap sync + run (default: live-reload / HMR on → HTTP port)"
-  echo "  --hmr        Cap live-reload (default with --android)"
-  echo "  --no-hmr     Cap run against synced dist/ (no --live-reload)"
-  echo "  --port N     Cap HTTP / HMR port (default: ${PARCEL_PORT})"
+  echo "  --android       Cap sync + run (default: live-reload / HMR on → HTTP port)"
+  echo "  --wifi [IP]     adb over WiFi (implies --android); optional phone LAN IP"
+  echo "  --hmr           Cap live-reload (default with --android)"
+  echo "  --no-hmr        Cap run against synced dist/ (no --live-reload)"
+  echo "  --port N        Cap HTTP / HMR port (default: ${PARCEL_PORT})"
   echo ""
-  echo "  CAP_DEV_HOST=<ip>  override auto-detected LAN IP"
+  echo "  Cap HMR defaults to http://127.0.0.1:${PARCEL_PORT} via adb reverse"
+  echo "  (secure context for getUserMedia; 127.0.0.1 avoids ::1 vs reverse)."
+  echo "  Set CAP_DEV_HOST=<lan-ip> to use LAN instead."
+  echo "  --wifi: switch to WiFi adb then reverse (unplug USB for an audio interface)."
 }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --android) DO_ANDROID=1; shift ;;
+    --wifi)
+      DO_WIFI=1
+      DO_ANDROID=1
+      if [ -n "${2:-}" ] && [[ "${2}" != -* ]]; then
+        WIFI_IP="$2"
+        shift 2
+      else
+        shift
+      fi
+      ;;
+    --wifi=*)
+      DO_WIFI=1
+      DO_ANDROID=1
+      WIFI_IP="${1#*=}"
+      shift
+      ;;
     --hmr) DO_HMR=1; shift ;;
     --no-hmr) DO_HMR=0; shift ;;
     --port)
@@ -135,9 +163,42 @@ stop_parcels() {
   pkill -f "parcel serve --host 0.0.0.0 --port ${PARCEL_HTTPS_PORT}" 2>/dev/null || true
 }
 
+# Prefer ANDROID_SERIAL (set by --wifi) when USB + WiFi both appear.
+adb_dev() {
+  if [ -n "${ANDROID_SERIAL:-}" ]; then
+    adb -s "$ANDROID_SERIAL" "$@"
+  else
+    adb "$@"
+  fi
+}
+
+clear_adb_reverse() {
+  if [ -n "${ADB_REVERSE_PORT:-}" ] && command -v adb &>/dev/null; then
+    adb_dev reverse --remove "tcp:${ADB_REVERSE_PORT}" 2>/dev/null || true
+    ADB_REVERSE_PORT=
+  fi
+}
+
+# Device/emulator → host Parcel (http://localhost:PORT is a secure context; LAN IP is not).
+ensure_adb_reverse() {
+  local port="$1"
+  require_adb
+  echo "adb reverse tcp:${port} tcp:${port} (Cap → host Parcel)..."
+  if [ -n "${ANDROID_SERIAL:-}" ]; then
+    echo "  (device ${ANDROID_SERIAL})"
+  fi
+  if ! adb_dev reverse "tcp:${port}" "tcp:${port}"; then
+    echo "adb reverse failed — is a device/emulator authorized? (adb devices)" >&2
+    adb devices -l >&2 || true
+    exit 1
+  fi
+  ADB_REVERSE_PORT="$port"
+}
+
 cleanup() {
   stop_children
   stop_parcels
+  clear_adb_reverse
 }
 trap cleanup EXIT INT TERM
 
@@ -147,12 +208,16 @@ start_parcel() {
   local port="$2"
   local hmr_host="$3"
   local pid_var="$4"
+  # Separate caches: sharing .parcel-cache between HTTPS (LAN + HMR_SECURE/wss)
+  # and Cap HTTP (127.0.0.1 + ws) can bake wss://LAN:37853 into the Cap client.
+  local cache_dir=".parcel-cache-${scheme}"
   # Ignore package.json / lockfile so version bumps don't full-reload the session.
   # Parcel takes one comma-separated --watch-ignore value (space-separated becomes entries!).
   # Restart Parcel after real dep/script changes.
   local -a args=(
     serve --host 0.0.0.0 --port "$port"
     --hmr-host "$hmr_host" --hmr-port "$port"
+    --cache-dir "$cache_dir"
     --watch-ignore package.json,pnpm-lock.yaml
   )
   if [ "$scheme" = https ]; then
@@ -162,21 +227,25 @@ start_parcel() {
   printf -v "$pid_var" '%s' "$!"
 }
 
-resolve_dev_host() {
+# Desktop Parcel --hmr-host (LAN browsers). Cap live-reload host is separate (CAP_LR_HOST).
+resolve_desktop_hmr_host() {
   if [ -n "${CAP_DEV_HOST:-}" ]; then
     echo "$CAP_DEV_HOST"
     return 0
   fi
-  if [ "$DO_ANDROID" -eq 1 ]; then
-    local devices avds
-    devices=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}')
-    avds=$("${ANDROID_HOME:-}/emulator/emulator" -list-avds 2>/dev/null || true)
-    if [ -z "$devices" ] && [ -n "$avds" ]; then
-      echo "10.0.2.2"
-      return 0
-    fi
-  fi
   detect_lan_ip || true
+}
+
+# Cap WebView live-reload host. Prefer 127.0.0.1 + adb reverse (secure context / mic).
+# Use IPv4 literal — WebView "localhost" can hit ::1 while adb reverse is IPv4-only.
+# Must match Cap HTTP Parcel --hmr-host (never the desktop LAN hmr-host): a secure
+# context page + HMR_HOST=LAN makes Parcel use wss://LAN:37853 → SSL error on HTTP.
+resolve_cap_lr_host() {
+  if [ -n "${CAP_DEV_HOST:-}" ]; then
+    echo "$CAP_DEV_HOST"
+    return 0
+  fi
+  echo "127.0.0.1"
 }
 
 prep_cap_android() {
@@ -199,17 +268,28 @@ prep_cap_android() {
 
 launch_cap_android() {
   # Drop sticky "prefer static" so this launch follows Cap live-reload / bundled mode.
-  adb shell "run-as org.iblokz.grooves rm -f shared_prefs/grooves.loadmode.xml" 2>/dev/null || true
+  adb_dev shell "run-as org.iblokz.grooves rm -f shared_prefs/grooves.loadmode.xml" 2>/dev/null || true
+
+  local -a cap_args=(run android)
+  # USB + WiFi both listed → Cap prompts interactively; pin WiFi (or explicit) serial.
+  if [ -n "${ANDROID_SERIAL:-}" ]; then
+    cap_args+=(--target "$ANDROID_SERIAL")
+  fi
 
   if [ "$DO_HMR" -eq 1 ]; then
-    echo "Starting android (Cap live-reload → http://${DEV_HOST}:${PARCEL_PORT})..."
-    pnpm exec cap run android \
+    if [ -z "${CAP_DEV_HOST:-}" ]; then
+      ensure_adb_reverse "$PARCEL_PORT"
+    else
+      echo "CAP_DEV_HOST=${CAP_LR_HOST} — skipping adb reverse (LAN HMR; mic needs https or 127.0.0.1)."
+    fi
+    echo "Starting android (Cap live-reload → http://${CAP_LR_HOST}:${PARCEL_PORT})..."
+    pnpm exec cap "${cap_args[@]}" \
       --live-reload \
-      --host "$DEV_HOST" \
+      --host "$CAP_LR_HOST" \
       --port "$PARCEL_PORT" &
   else
     echo "Starting android (Cap bundled dist, HMR off)..."
-    pnpm exec cap run android &
+    pnpm exec cap "${cap_args[@]}" &
   fi
   CHILD_PIDS+=("$!")
 }
@@ -220,36 +300,53 @@ if [ "$DO_ANDROID" -eq 1 ]; then
   require_adb
   DEVICES=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}')
   AVDS=$("${ANDROID_HOME}/emulator/emulator" -list-avds 2>/dev/null || true)
-  if [ -z "$DEVICES" ] && [ -z "$AVDS" ]; then
+  if [ -z "$DEVICES" ] && [ -z "$AVDS" ] && [ "$DO_WIFI" -eq 0 ]; then
     echo "No Android device or emulator found." >&2
     echo "  Device:   enable USB debugging and check: adb devices" >&2
+    echo "  Or WiFi:  $0 --android --wifi [<phone-ip>]" >&2
     echo "Packaged APK (no live-reload):" >&2
     echo "  ./bin/build.sh --android && ./bin/deploy.sh --android" >&2
     exit 1
   fi
+  if [ "$DO_WIFI" -eq 1 ]; then
+    echo "Switching to adb over WiFi..."
+    if ! ensure_adb_wifi "${WIFI_IP:-}"; then
+      exit 1
+    fi
+    echo "WiFi adb up — you can unplug USB for an audio interface."
+    echo "Debug console: Chrome → chrome://inspect/#devices"
+    DEVICES=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}')
+    if [ -z "$DEVICES" ]; then
+      echo "No device after WiFi switch (adb devices)." >&2
+      exit 1
+    fi
+  fi
   prep_cap_android
 fi
 
-DEV_HOST="$(resolve_dev_host || true)"
-if [ -z "$DEV_HOST" ]; then
-  DEV_HOST=127.0.0.1
-  if [ "$DO_ANDROID" -eq 1 ] && [ "$DO_HMR" -eq 1 ]; then
-    echo "Could not detect machine LAN IP. Set CAP_DEV_HOST=<ip> and retry." >&2
-    exit 1
-  fi
-  echo "No LAN IP detected — HMR host is 127.0.0.1 (local clients only)."
+DESKTOP_HMR_HOST="$(resolve_desktop_hmr_host || true)"
+if [ -z "$DESKTOP_HMR_HOST" ]; then
+  DESKTOP_HMR_HOST=127.0.0.1
+  echo "No LAN IP detected — desktop HMR host is 127.0.0.1 (local clients only)."
+fi
+
+CAP_LR_HOST=127.0.0.1
+CAP_HTTP_HMR_HOST=127.0.0.1
+if [ "$DO_ANDROID" -eq 1 ] && [ "$DO_HMR" -eq 1 ]; then
+  CAP_LR_HOST="$(resolve_cap_lr_host)"
+  CAP_HTTP_HMR_HOST="$CAP_LR_HOST"
 fi
 
 echo "Starting Parcel:"
-echo "  Desktop HTTPS  https://127.0.0.1:${PARCEL_HTTPS_PORT}"
-echo "  Cap HTTP       http://127.0.0.1:${PARCEL_PORT}"
-if [ "$DEV_HOST" != "127.0.0.1" ] && [ "$DEV_HOST" != "10.0.2.2" ]; then
-  echo "  Cap LAN        http://${DEV_HOST}:${PARCEL_PORT}"
+echo "  Desktop HTTPS  https://127.0.0.1:${PARCEL_HTTPS_PORT} (hmr-host ${DESKTOP_HMR_HOST})"
+echo "  Cap HTTP       http://127.0.0.1:${PARCEL_PORT} (hmr-host ${CAP_HTTP_HMR_HOST})"
+if [ "$DO_ANDROID" -eq 1 ] && [ "$DO_HMR" -eq 1 ]; then
+  echo "  Cap WebView    http://${CAP_LR_HOST}:${PARCEL_PORT}/"
 fi
 
 stop_parcels
-start_parcel https "$PARCEL_HTTPS_PORT" "$DEV_HOST" PARCEL_HTTPS_PID
-start_parcel http "$PARCEL_PORT" "$DEV_HOST" PARCEL_HTTP_PID
+start_parcel https "$PARCEL_HTTPS_PORT" "$DESKTOP_HMR_HOST" PARCEL_HTTPS_PID
+start_parcel http "$PARCEL_PORT" "$CAP_HTTP_HMR_HOST" PARCEL_HTTP_PID
 
 if ! wait_for_url "https://127.0.0.1:${PARCEL_HTTPS_PORT}/" "$PARCEL_HTTPS_PID"; then
   exit 1

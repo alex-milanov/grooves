@@ -1,5 +1,7 @@
 node_modules
 .parcel-cache
+.parcel-cache-http
+.parcel-cache-https
 .pnpm-store
 .tmp
 dist

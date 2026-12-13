@@ -1,4 +1,6 @@
 import { context } from './graph';
+import { ensureMicPermission } from '../../util/mic-permission';
+import { isCapacitorNative } from '../../util/capacitor-env';
 
 const RECORDER_BITRATE = 256000;
 const PCM_BUFFER_SIZE = 4096;
@@ -52,17 +54,19 @@ const audioConstraints = (
  * @param {string} [deviceId='default']
  * @param {{ processMic?: boolean, channels?: 'mono'|'stereo' }} [opts]
  */
-export const createInputStream = (
+export const createInputStream = async (
   deviceId = 'default',
   { processMic = false, channels = 'stereo' } = {},
 ) => {
   if (!navigator.mediaDevices?.getUserMedia) {
     const where = typeof location !== 'undefined' ? location.origin : 'this origin';
-    return Promise.reject(
-      new Error(
-        `Microphone needs a secure context (https:// or http://localhost). Current: ${where}`,
-      ),
+    throw new Error(
+      `Microphone needs a secure context (https:// or http://localhost). Current: ${where}`,
     );
+  }
+  if (isCapacitorNative()) {
+    const ok = await ensureMicPermission();
+    if (!ok) throw new Error('Microphone permission denied');
   }
   return navigator.mediaDevices.getUserMedia(
     audioConstraints(deviceId, { processMic, channels }),

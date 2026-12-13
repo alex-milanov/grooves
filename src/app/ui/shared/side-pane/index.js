@@ -48,8 +48,9 @@ export default (state, { open, active = null, isAssigned, onAssign, section } = 
     {
       class: {
         visible: open,
-        // Stretch to workspace (`main`) height so chat can pin the composer to the bottom.
+        // Stretch to workspace (`main`) height: chat pins composer; Search fills results.
         'tab-chat': tab === SIDE_PANE_CHAT,
+        'tab-freesound': tab === SIDE_PANE_FREESOUND,
       },
       props: { 'aria-hidden': open ? 'false' : 'true' },
     },

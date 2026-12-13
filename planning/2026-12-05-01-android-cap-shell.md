@@ -46,7 +46,7 @@ App logic stays in the existing Parcel web app. The shell is bridge + permission
 
 | Mode | HMR | How | Phone loads |
 |------|-----|-----|-------------|
-| Dev | **on** | `./bin/start.sh --android` (implies `--hmr`; grooves flag, not in ide) | Cap live-reload → `http://<LAN>:37853` |
+| Dev | **on** | `./bin/start.sh --android` (implies `--hmr`; grooves flag, not in ide) | Cap live-reload → `http://127.0.0.1:37853` via `adb reverse` |
 | Dev bundled | **off** | `./bin/start.sh --android --no-hmr` (grooves-only convenience) | Cap run against synced `dist/` (no `--live-reload`) |
 | Ship | **off** | `./bin/build.sh --android && ./bin/deploy.sh --android` (same as ide) | Bundled assets in APK (`adb install -r`) |
 
@@ -73,12 +73,12 @@ flowchart LR
 | Client | Command | Protocol | Port |
 |--------|---------|----------|------|
 | Desktop / LAN browser | `./bin/start.sh` (or `pnpm start`) | HTTPS | 37852 |
-| Cap HMR | `./bin/start.sh --android` | HTTP + cleartext | 37853 |
-| Packaged Cap | build + deploy | `file` / Cap assets | n/a |
+| Cap HMR | `./bin/start.sh --android` | HTTP via **adb reverse** → `127.0.0.1` | 37853 |
+| Packaged Cap | build + deploy | `https://localhost/` | n/a |
 
-- Resolve LAN IP: `CAP_DEV_HOST` → else emulator-only `10.0.2.2` → else detect (ide `detect_lan_ip`)
+- Cap HMR host: `127.0.0.1` + `adb reverse tcp:37853` (secure context for `getUserMedia`; avoid `localhost`→`::1`); override with `CAP_DEV_HOST=<lan-ip>` (no reverse; mic blocked on non-loopback HTTP)
 - `start.sh` always runs both Parcels; `--android` also runs Cap live-reload → HTTP :37853
-- Cap: `--host 0.0.0.0 --port 37853` (no `--https`); desktop Parcel: `--https --port 37852`
+- Cap live-reload: `--host 127.0.0.1 --port 37853` (no `--https`); desktop Parcel: `--https --port 37852`
 
 ---
 
@@ -114,9 +114,10 @@ Keep `start` / `build` as today for web + GitHub Pages.
 | Script | Role |
 |--------|------|
 | `bin/init.sh --android` | `pnpm install`, JDK/SDK check, `cap add android` if missing, cleartext + `RECORD_AUDIO`, overlay `native/android/` (KeepInWebView + theme), Gradle JDK bump (like ide) |
-| `bin/start.sh` | Parcel HTTPS :37852 + HTTP :37853; `--android` attaches Cap → HTTP; `--hmr` / `--no-hmr`; `CAP_DEV_HOST` / `--port` |
+| `bin/start.sh` | Parcel HTTPS :37852 + HTTP :37853; `--android` Cap live-reload via `adb reverse` → `127.0.0.1`; `--wifi [IP]` switches to WiFi adb first; `--hmr` / `--no-hmr`; `CAP_DEV_HOST` / `--port` |
 | `bin/build.sh --android` | `build:cap` → `cap sync` → `assembleDebug` → `artifacts/android/` |
 | `bin/deploy.sh --android` | `adb install -r` newest debug APK |
+| `bin/adb-wifi.sh` | USB → `adb tcpip` + WiFi connect; optional `--reverse` for Cap HMR; frees USB for audio I/O |
 | `bin/inc/common.sh` | `detect_lan_ip`, `patch_android` (cleartext, `RECORD_AUDIO`, `native/android/` overlay), `require_adb` (port from ide; drop Electron helpers) |
 
 ### Native / app wiring
@@ -153,7 +154,8 @@ Keep `start` / `build` as today for web + GitHub Pages.
 - [ ] `--no-hmr` start opens bundled assets, no live-reload
 - [ ] Loop record prompts mic; `RECORD_AUDIO` granted
 - [ ] Playing session keeps screen awake (KeepAwake and/or Wake Lock)
-- [ ] `CAP_DEV_HOST=<ip>` works when auto-detect fails
+- [ ] Default Cap HMR uses `127.0.0.1` + `adb reverse` (mic / secure context; kits load)
+- [ ] `CAP_DEV_HOST=<lan-ip>` skips reverse (LAN HMR escape hatch)
 - [ ] GitHub Pages `pnpm run build` (`/grooves/`) still works
 
 ---
@@ -161,6 +163,6 @@ Keep `start` / `build` as today for web + GitHub Pages.
 ## Open follow-ups (not this plan)
 
 - Touch layout / larger hit targets
-- `adb reverse` browser-only path without Cap (USB HTTPS)
+- `adb reverse` for browser-only USB HTTPS (Cap HMR reverse is in `start.sh --android`)
 - Parcel HMR reconnect patch
 - iOS shell

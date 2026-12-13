@@ -282,29 +282,38 @@ else:
 PY
 }
 
+# Cap BridgeWebChromeClient requires RECORD_AUDIO + MODIFY_AUDIO_SETTINGS
+# before it will grant WebView AUDIO_CAPTURE (getUserMedia).
 ensure_android_record_audio() {
   local manifest="android/app/src/main/AndroidManifest.xml"
   if [ ! -f "$manifest" ]; then
-    return 0
-  fi
-  if grep -q 'android.permission.RECORD_AUDIO' "$manifest"; then
     return 0
   fi
   python3 - "$manifest" <<'PY'
 import sys
 path = sys.argv[1]
 text = open(path, encoding='utf-8').read()
-perm = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
-if 'android.permission.INTERNET' in text:
-    text = text.replace(
-        '<uses-permission android:name="android.permission.INTERNET" />',
-        '<uses-permission android:name="android.permission.INTERNET" />\n' + perm.rstrip('\n'),
-        1,
-    )
-else:
-    text = text.replace('</manifest>', perm + '</manifest>', 1)
-open(path, 'w', encoding='utf-8').write(text)
-print(f'Added RECORD_AUDIO to {path}')
+needed = [
+    'android.permission.RECORD_AUDIO',
+    'android.permission.MODIFY_AUDIO_SETTINGS',
+]
+added = []
+for name in needed:
+    if name in text:
+        continue
+    line = f'    <uses-permission android:name="{name}" />\n'
+    if 'android.permission.INTERNET' in text:
+        text = text.replace(
+            '<uses-permission android:name="android.permission.INTERNET" />',
+            '<uses-permission android:name="android.permission.INTERNET" />\n' + line.rstrip('\n'),
+            1,
+        )
+    else:
+        text = text.replace('</manifest>', line + '</manifest>', 1)
+    added.append(name)
+if added:
+    open(path, 'w', encoding='utf-8').write(text)
+    print(f'Added {", ".join(added)} to {path}')
 PY
 }
 

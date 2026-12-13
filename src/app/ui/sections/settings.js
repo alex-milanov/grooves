@@ -1,16 +1,9 @@
 import { obj } from 'iblokz-data';
 import {
-  div,
-  header,
-  h2,
-  ul,
-  li,
-  button,
-  label,
-  input,
-  span,
-  select,
-  option,
+  div, span, ul, li,
+  header, h2,
+  button, label, input, select, option,
+  fieldset, legend
 } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
 import {
@@ -40,6 +33,7 @@ import {
   writeStoredHmrUrl,
   DEFAULT_HMR_PORT,
 } from '../../util/load-mode';
+import { isCapacitorNative } from '../../util/capacitor-env';
 import inputLevel from '../components/input-level';
 
 const SETTINGS_TABS = [
@@ -61,7 +55,7 @@ const placeholder = (title, blurb) =>
 const recordingPane = (state) => {
   const gainDb = state.settings?.recording?.inputGainDb ?? INPUT_GAIN_DB_DEFAULT;
   const inputId = getLoopsTrack(state)?.loop?.inputId ?? 'default';
-  const devices = state.ui?.loops?.inputDevices ?? [];
+  const devices = (state.devices ?? []).filter((d) => d.kind === 'audioinput');
   return div('.settings-pane.recording', [
     div('.settings-recording-input', [
       span('.settings-recording-label', 'Input'),
@@ -226,11 +220,61 @@ const sessionPane = () => {
   ]);
 };
 
+/** WebView often returns devices with empty labels until mic permission. */
+const deviceLabel = (d, { paired } = {}) =>
+  d.label ||
+  (d.deviceId === 'default' || d.deviceId === 'communications'
+    ? paired
+      ? 'Default'
+      : `Default ${d.kind === 'audiooutput' ? 'output' : 'input'}`
+    : d.deviceId?.slice?.(0, 12) || d.kind || 'Unknown');
+
+const audioPane = (state) => {
+  const devices = state.devices ?? [];
+  // Cap/Android: MediaDevices rows are communication routes (in+out together),
+  // not independent I/O — show one Devices list (prefer audioinput).
+  if (isCapacitorNative()) {
+    const routes = devices.filter((d) => d.kind === 'audioinput');
+    return div('.settings-pane.settings-pane-audio', [
+      span(
+        '.settings-pane-blurb',
+        'On Android these are system routes — choosing one switches capture and playback together.',
+      ),
+      fieldset([
+        legend('Devices'),
+        routes.length
+          ? ul(routes.map((d) => li(deviceLabel(d, { paired: true }))))
+          : span('.settings-pane-blurb', 'No devices yet — grant mic access or wait for enumerate.'),
+      ]),
+    ]);
+  }
+
+  const inputs = devices.filter((d) => d.kind === 'audioinput');
+  const outputs = devices.filter((d) => d.kind === 'audiooutput');
+  return div('.settings-pane.settings-pane-audio', [
+    div('.btn-group.w-100', [
+      button('.btn.btn-secondary.active', 'Separate'),
+      button('.btn.btn-secondary', 'Grouped'),
+    ]),
+    fieldset([
+      legend('Inputs'),
+      inputs.length
+        ? ul(inputs.map((d) => li(deviceLabel(d))))
+        : span('.settings-pane-blurb', 'No inputs yet — grant mic access or wait for enumerate.'),
+    ]),
+    fieldset([
+      legend('Outputs'),
+      outputs.length
+        ? ul(outputs.map((d) => li(deviceLabel(d))))
+        : span('.settings-pane-blurb', 'No outputs reported by this WebView.'),
+    ]),
+  ]);
+};
+
 const panes = {
   [SETTINGS_TAB_RECORDING]: recordingPane,
   [SETTINGS_TAB_MIDI]: midiPane,
-  [SETTINGS_TAB_AUDIO]: () =>
-    placeholder('Audio', 'Output device, click level, and latency — coming soon.'),
+  [SETTINGS_TAB_AUDIO]: audioPane,
   [SETTINGS_TAB_SESSION]: sessionPane,
   default: recordingPane,
 };

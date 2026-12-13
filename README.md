@@ -36,6 +36,7 @@ Thin Cap 6 shell — see [`planning/2026-12-05-01-android-cap-shell.md`](plannin
 ```bash
 ./bin/init.sh --android              # once: deps + cap add + patch shell (native/android/)
 ./bin/start.sh --android             # HTTPS :37852 + HTTP :37853 + Cap live-reload
+./bin/start.sh --android --wifi      # same + adb over WiFi (unplug USB for audio I/O)
 ./bin/start.sh --android --no-hmr    # same Parcels; Cap uses bundled dist
 ./bin/build.sh --android && ./bin/deploy.sh --android   # packaged APK
 ./bin/tag-push.sh                        # after version bump: tag v* + push → CI APK release
@@ -43,7 +44,9 @@ Thin Cap 6 shell — see [`planning/2026-12-05-01-android-cap-shell.md`](plannin
 
 `/android` is local (gitignored); custom Java/theme live in [`native/android/`](native/android/) and are applied by init/build/start. CI runs `./bin/init.sh --android` then `./bin/build.sh --android` ([`.github/workflows/native.yml`](.github/workflows/native.yml)); APK attaches on `v*` tags.
 
-Set `CAP_DEV_HOST=<lan-ip>` if auto-detect fails. One command starts desktop HTTPS **:37852** and Cap HTTP **:37853**.
+Cap HMR (`./bin/start.sh --android`) uses **`adb reverse`** so the WebView loads `http://127.0.0.1:37853` (secure context → mic; IPv4 literal avoids `localhost`→`::1` flaking against reverse). Set `CAP_DEV_HOST=<lan-ip>` only if you need LAN HMR instead (mic won’t work on plain `http://` LAN IPs).
+
+**WiFi debug:** `./bin/start.sh --android --wifi` (USB once, same LAN) → unplug for an audio interface → reverse + Cap HMR still work. Optional `--wifi <phone-ip>` / `ADB_WIFI_IP=` when already in tcpip mode. Console: [chrome://inspect/#devices](chrome://inspect/#devices). Standalone: `./bin/adb-wifi.sh` / `--reverse` / `--reconnect <ip>`.
 
 On device (Cap): **bolt** in the header (while on HMR) or **long-press the theme icon** toggles HMR ↔ packaged. Settings → Session stores the Parcel URL for switching back to HMR.
 

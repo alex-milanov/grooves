@@ -35,8 +35,6 @@
 
   .settings-tab {
     @include btn-toggle;
-    padding: 0.35em 0.75em;
-    font-size: 0.75em;
   }
 }
 
@@ -54,6 +52,40 @@
     font-size: 0.85em;
     font-weight: inherit;
     @include text-shadow-label;
+  }
+
+  // Jam-station editor fieldset: top rule + legend on the line (theme tokens).
+  fieldset {
+    position: relative;
+    margin: 0;
+    padding: 0.35em 0 0;
+    min-width: 0;
+    border: 0 solid var(--app-border);
+    border-top-width: 1px;
+  }
+
+  legend {
+    margin: 0;
+    padding: 0 0.4em;
+    margin-left: 0.65em;
+    font-weight: inherit;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--app-input-bg);
+    @include label-muted(0.65em);
+  }
+
+  ul {
+    margin: 0;
+    padding: 0.35em 0 0 1.1em;
+    font-size: 0.7em;
+    line-height: 1.45;
+    color: var(--app-text-muted);
+    @include text-shadow-label;
+
+    li + li {
+      margin-top: 0.25em;
+    }
   }
 }
 
@@ -161,6 +193,16 @@
 
   .settings-pane-blurb {
     font-size: 0.7em;
+    color: var(--app-text-muted);
+    @include text-shadow-label;
+  }
+}
+
+.settings-pane.settings-pane-audio {
+  .settings-pane-blurb {
+    font-size: 0.55em;
+    font-style: italic;
+    line-height: 1.4;
     color: var(--app-text-muted);
     @include text-shadow-label;
   }

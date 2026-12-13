@@ -44,6 +44,8 @@ export const initial = {
   settings: initialSettings(),
   midi: initialMidi(),
   audio: initialAudio(),
+  /** MediaDeviceInfo stubs from devices silo (may have empty labels pre-permission). */
+  devices: [],
   /** Session / download basename; null → timestamp on save. */
   name: null,
   transport: {

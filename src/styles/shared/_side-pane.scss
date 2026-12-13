@@ -2,9 +2,14 @@
   // Sit on the top edge like the classic library (workspace-inner centers by default).
   align-self: flex-start;
 
-  // Chat: match workspace (`main`) cross-size so the composer can sit on the bottom edge.
-  &.tab-chat.visible {
+  // Stretch to `main` on the cross axis. Do not set height:0 — that makes the
+  // cross size definite, so stretch never applies and the pane collapses under
+  // workspace-inner's align-items:center (Search looked empty aside from tabs).
+  &.tab-chat.visible,
+  &.tab-freesound.visible {
     align-self: stretch;
+    min-height: 0;
+    overflow: hidden;
   }
 
   // Lock open width so Library/Session/Chat match Search (no shrink on tab switch).
@@ -97,13 +102,16 @@
     min-width: 0;
   }
 
-  // Chat fills the stretched pane; composer stays on the bottom (ide commit-box layout).
-  &.tab-chat {
+  // Chat / Search fill the stretched pane (composer pinned; results scroll).
+  &.tab-chat,
+  &.tab-freesound {
     .side-pane-body {
       flex: 1 1 auto;
       min-height: 0;
     }
+  }
 
+  &.tab-chat {
     .side-pane-chat {
       flex: 1 1 auto;
       min-height: 0;
@@ -209,11 +217,22 @@
     @include thin-scrollbar(6px, #888);
   }
 
-  // Search field steals vertical room; FreeSound rows are taller than library.
-  .side-pane-freesound > .list {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: min(calc(70vh - 14em), 16em);
+  // Search: fill leftover pane height when stretched; cap so long result lists
+  // don't inflate the workspace flex line past `main`.
+  &.tab-freesound {
+    .side-pane-freesound {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .side-pane-freesound > .list {
+      flex: 1 1 auto;
+      min-height: 0;
+      max-height: min(70vh, 36em);
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
   }
 
   .side-pane-chat-composer {

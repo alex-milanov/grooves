@@ -14,6 +14,56 @@
   @include btn-toggle;
 }
 
+/** Bootstrap-style width utility (v4+). */
+.w-100 {
+  width: 100%;
+}
+
+/**
+ * Segmented control: joined `.btn` children.
+ * Selected state = `.active` (same as `btn-toggle` → primary).
+ */
+.btn-group {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+
+  > .btn {
+    position: relative;
+    flex: 1 1 auto;
+    box-shadow: none;
+    @include btn-variant(secondary);
+
+    &:hover:not(:disabled) {
+      transform: none;
+      z-index: 1;
+    }
+
+    &:focus,
+    &:active,
+    &.active {
+      z-index: 1;
+    }
+
+    &:active,
+    &.active {
+      @include btn-variant(primary);
+      border-color: transparent;
+    }
+  }
+
+  > .btn:not(:first-child) {
+    margin-left: -1px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  > .btn:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
+
 .input {
   @include input-field(md);
 }

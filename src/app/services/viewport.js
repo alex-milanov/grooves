@@ -192,7 +192,9 @@ const observeWorkspace = () => {
 
   resizeObserver.observe(content);
   content
-    .querySelectorAll('main, .library, .settings, .mixer-console')
+    .querySelectorAll(
+      'main, .library, .settings, .mixer-console, .settings-console, .settings-pane-host',
+    )
     .forEach((el) => resizeObserver.observe(el));
 };
 
@@ -320,6 +322,7 @@ export const start = ({ state$ }) => {
             width: s.viewport?.screen?.width,
             activeWorkspace: s.ui?.activeWorkspace,
             stripOpen: s.ui?.workspacesStripOpen,
+            settingsTab: s.settings?.tab,
           };
         }),
         distinctUntilChanged(
@@ -334,7 +337,8 @@ export const start = ({ state$ }) => {
             a.steps === b.steps &&
             a.width === b.width &&
             a.activeWorkspace === b.activeWorkspace &&
-            a.stripOpen === b.stripOpen,
+            a.stripOpen === b.stripOpen &&
+            a.settingsTab === b.settingsTab,
         ),
         startWith(null),
         pairwise(),
@@ -343,6 +347,14 @@ export const start = ({ state$ }) => {
         observeWorkspace();
         if (prev != null && panelLayoutChanged(prev, next)) {
           beginPanelAnimation(prev, next);
+          return;
+        }
+        // Settings panes differ in height — wait for Snabbdom paint, then refit.
+        if (prev != null && prev.settingsTab !== next.settingsTab) {
+          afterPaint().then(() => {
+            observeWorkspace();
+            scheduleFit();
+          });
           return;
         }
         scheduleFit();

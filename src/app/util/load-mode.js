@@ -21,18 +21,20 @@ const isLoopbackHost = (hostname) =>
   hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
 
 /**
+ * Packaged Cap WebView is `https://localhost/` (androidScheme).
+ * Cap HMR via adb reverse is `http://127.0.0.1:37853/` (or localhost) — also loopback,
+ * so we must not treat all loopback as static.
+ *
  * @returns {'dev'|'static'}
  */
 export const resolveLoadMode = () => {
   if (typeof window === 'undefined') return 'static';
   try {
     const { hostname, protocol } = window.location;
-    if (isLoopbackHost(hostname) && (protocol === 'https:' || protocol === 'http:' || protocol === 'capacitor:')) {
-      return 'static';
-    }
-    if (protocol === 'http:' || protocol === 'https:') {
-      return 'dev';
-    }
+    if (protocol === 'capacitor:') return 'static';
+    // Bundled Cap origin only (not Parcel on http://127.0.0.1:port)
+    if (isLoopbackHost(hostname) && protocol === 'https:') return 'static';
+    if (protocol === 'http:' || protocol === 'https:') return 'dev';
   } catch (_) {
     /* ignore */
   }
