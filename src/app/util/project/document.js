@@ -9,6 +9,7 @@ import {
 } from '../../state/loops';
 import { INPUT_GAIN_DB_DEFAULT } from '../../state/settings';
 import { measuresList } from '../../state/sequencer-measures';
+import { stepFromDoc, stepToDoc } from '../step-event';
 import { routingForTracks } from '../routing';
 import { loopMediaPath, mediaPathList, sampleMediaPath } from './paths';
 
@@ -59,7 +60,8 @@ const measuresToDoc = (state, rows) => {
       if (!rowId || !steps || typeof steps !== 'object') return;
       const on = {};
       Object.entries(steps).forEach(([step, value]) => {
-        if (value) on[Number(step)] = true;
+        const doc = stepToDoc(value);
+        if (doc !== undefined) on[Number(step)] = doc;
       });
       out[rowId] = on;
     });
@@ -77,7 +79,8 @@ const measuresFromDoc = (measures, rows) => {
       if (!Number.isFinite(index) || !steps || typeof steps !== 'object') return;
       const on = {};
       Object.entries(steps).forEach(([step, value]) => {
-        if (value) on[Number(step)] = true;
+        const cell = stepFromDoc(value);
+        if (cell !== undefined) on[Number(step)] = cell;
       });
       out[index] = on;
     });
@@ -452,6 +455,7 @@ export const applyProjectDocument = (doc) => (state) => {
         cuedBar: null,
         deleteArmedBar: null,
         deleteArmedRow: null,
+        stepDetails: null,
         measuresExpanded: !!uiDoc.drums?.measuresExpanded,
         panels: { library: false, settings: false },
       },

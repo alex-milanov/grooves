@@ -18,8 +18,13 @@ export {
   totalSteps,
   measuresList,
   measureStepOn,
+  measureStepValue,
   toggleMeasureStep,
   setMeasureStep,
+  openStepDetails,
+  closeStepDetails,
+  clearStepDetails,
+  patchStepDetails,
   addBar,
   removeBar,
   setCurrentBar,
@@ -136,6 +141,7 @@ export const removeRow = (rowIndex) => (state) => {
   return patchDrumsUi(next, {
     selectedRow,
     deleteArmedRow: null,
+    stepDetails: null,
     panels: selectedRow == null ? defaultPanels() : panelsForSelection(next, selectedRow),
   });
 };

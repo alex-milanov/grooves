@@ -163,13 +163,11 @@ const syncBusParams = (mixer) => {
 export const syncRowMixer = (rowParams, rows) => {
   for (let row = 0; row < rows; row++) {
     const params = getRowParams(rowParams, row);
-    const fader =
-      nodeRegistry.get(`row-${row}-fader`) ?? nodeRegistry.get(`track-${row}-fader`);
+    const fader = nodeRegistry.get(`row-${row}-fader`) ?? nodeRegistry.get(`track-${row}-fader`);
     if (fader?.output) {
       fader.output.gain.value = params.muted ? 0 : params.volume;
     }
-    const vcfNode =
-      nodeRegistry.get(`row-${row}-vcf`) ?? nodeRegistry.get(`track-${row}-vcf`);
+    const vcfNode = nodeRegistry.get(`row-${row}-vcf`) ?? nodeRegistry.get(`track-${row}-vcf`);
     if (vcfNode?.iblokz) {
       updateAudio(vcfNode.iblokz, {
         type: 'lowpass',
@@ -222,8 +220,7 @@ export const applyRouting = (
 };
 
 export const getRowInput = (row) => {
-  const node =
-    nodeRegistry.get(`row-${row}-in`) ?? nodeRegistry.get(`track-${row}-in`);
+  const node = nodeRegistry.get(`row-${row}-in`) ?? nodeRegistry.get(`track-${row}-in`);
   return node?.output ?? null;
 };
 
@@ -281,13 +278,47 @@ export const whenRunning = (fn) => {
   return Promise.resolve();
 };
 
+const reversedBufferCache = new WeakMap();
+
+const reversedBuffer = (buffer) => {
+  const cached = reversedBufferCache.get(buffer);
+  if (cached) return cached;
+  const channels = buffer.numberOfChannels;
+  const length = buffer.length;
+  const out = context.createBuffer(channels, length, buffer.sampleRate);
+  for (let c = 0; c < channels; c++) {
+    const src = buffer.getChannelData(c);
+    const dst = out.getChannelData(c);
+    for (let i = 0, j = length - 1; i < length; i++, j--) dst[i] = src[j];
+  }
+  reversedBufferCache.set(buffer, out);
+  return out;
+};
+
+/**
+ * @param {AudioBuffer} buffer
+ * @param {number} [when]
+ * @param {number} [row]
+ * @param {{ preview?: boolean, gain?: number, reverse?: boolean }} [meta]
+ */
 export const play = (buffer, when = context.currentTime, row = 0, meta = {}) => {
   const input = getRowInput(row);
   if (!input) return;
 
+  const gain = meta.gain != null ? Math.max(0, Number(meta.gain)) : 1;
+  if (gain <= 0) return;
+
   const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.connect(input);
+  source.buffer = meta.reverse ? reversedBuffer(buffer) : buffer;
+
+  if (gain < 1) {
+    const g = context.createGain();
+    g.gain.value = gain;
+    source.connect(g);
+    g.connect(input);
+  } else {
+    source.connect(input);
+  }
 
   const entry = { source, when };
   scheduled.push(entry);

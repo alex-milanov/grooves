@@ -38,6 +38,11 @@ let loadedKey = null;
 let loopLoadedKey = null;
 let activeRow = null;
 let activeLoopSlot = null;
+/** Bumped on destroy/stop so in-flight createWaveform results are discarded. */
+let drumsLoadGen = 0;
+let loopLoadGen = 0;
+/** False after stop() — drops afterPaint callbacks from a disposed module. */
+let alive = false;
 /** @type {{ when: number, end: number }[]} */
 let pendingTriggers = [];
 /** @type {{ when: number, end: number }[]} */
@@ -94,6 +99,7 @@ const stopLoopCursorAnimations = () => {
 };
 
 const destroyWaveform = () => {
+  drumsLoadGen += 1;
   stopCursorAnimations();
   if (ws) {
     ws.destroy();
@@ -103,6 +109,7 @@ const destroyWaveform = () => {
 };
 
 const destroyLoopWaveform = () => {
+  loopLoadGen += 1;
   stopLoopCursorAnimations();
   if (loopWs) {
     loopWs.destroy();
@@ -171,8 +178,15 @@ const loadAssignment = async (assignment) => {
   if (!buffer) return;
 
   destroyWaveform();
+  const gen = drumsLoadGen;
   loadedKey = key;
-  ws = await createWaveform(container, buffer, () => previewCurrent());
+  const instance = await createWaveform(container, buffer, () => previewCurrent());
+  // HMR stop / a newer load already invalidated this create — drop the orphan.
+  if (gen !== drumsLoadGen) {
+    instance.destroy();
+    return;
+  }
+  ws = instance;
 };
 
 const loadLoopBuffer = async (bufferKey) => {
@@ -187,8 +201,14 @@ const loadLoopBuffer = async (bufferKey) => {
   if (!buffer) return;
 
   destroyLoopWaveform();
+  const gen = loopLoadGen;
   loopLoadedKey = bufferKey;
-  loopWs = await createWaveform(container, buffer, () => previewLoopSlot());
+  const instance = await createWaveform(container, buffer, () => previewLoopSlot());
+  if (gen !== loopLoadGen) {
+    instance.destroy();
+    return;
+  }
+  loopWs = instance;
 };
 
 const applyTheme = () => {
@@ -216,6 +236,7 @@ const syncWaveform = (state) => {
 
   // Wait for workspace VDOM (RAF patch) — microtask runs before the new .waveform exists.
   afterPaint().then(() => {
+    if (!alive) return;
     const s = latestState ?? state;
     if (!isDrumsWorkspace(s)) {
       destroyWaveform();
@@ -250,6 +271,7 @@ const syncLoopWaveform = (state) => {
   activeLoopSlot = slotIndex;
 
   afterPaint().then(() => {
+    if (!alive) return;
     const s = latestState ?? state;
     if (!isLoopsWorkspace(s)) {
       destroyLoopWaveform();
@@ -331,6 +353,7 @@ let onStop = () => {};
 export const stop = () => onStop();
 
 export const start = ({ state$ }) => {
+  alive = true;
   const subs = [];
 
   subs.push(
@@ -404,6 +427,7 @@ export const start = ({ state$ }) => {
   syncLoopWaveform(state$.getValue());
 
   onStop = () => {
+    alive = false;
     destroyWaveform();
     destroyLoopWaveform();
     subs.forEach((sub) => sub.unsubscribe());

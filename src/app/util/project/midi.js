@@ -6,11 +6,11 @@
 
 import { getDrumsTrack } from '../../state/drums';
 import { measuresList, stepsPerBar } from '../../state/sequencer-measures';
+import { stepOn, stepRatchet, stepVel } from '../step-event';
 import { beatsPerBar } from '../transport-clock';
 
 const PPQ = 480;
-const NOTE_VEL = 100;
-/** Hit length as a fraction of one step (keeps notes from overlapping oddly). */
+/** Hit length as a fraction of one step slice (keeps notes from overlapping oddly). */
 const NOTE_STEP_FRAC = 0.5;
 
 const writeStr = (view, offset, str) => {
@@ -70,7 +70,6 @@ export const collectDrumNoteList = (state) => {
   const perBar = stepsPerBar(state);
   const beats = beatsPerBar(state.transport);
   const beatsPerStep = beats / perBar;
-  const noteBeats = Math.max(beatsPerStep * NOTE_STEP_FRAC, 1 / PPQ);
 
   let notes = [];
   measures.forEach((measure, bar) => {
@@ -78,19 +77,27 @@ export const collectDrumNoteList = (state) => {
       const key = row?.midi?.note;
       if (key == null) return;
       const steps = measure?.[rowIndex] ?? measure?.[String(rowIndex)] ?? {};
-      Object.entries(steps).forEach(([stepKey, on]) => {
-        if (!on) return;
+      Object.entries(steps).forEach(([stepKey, cell]) => {
+        if (!stepOn(cell)) return;
+        const vel = stepVel(cell);
+        if (vel <= 0) return;
         const step = Number(stepKey);
         if (!Number.isFinite(step)) return;
-        notes = [
-          ...notes,
-          {
-            time: (bar * perBar + step) * beatsPerStep,
-            duration: noteBeats,
-            key: key & 0x7f,
-            vel: NOTE_VEL / 127,
-          },
-        ];
+        const ratchet = stepRatchet(cell);
+        const sliceBeats = beatsPerStep / ratchet;
+        const hitBeats = Math.max(sliceBeats * NOTE_STEP_FRAC, 1 / PPQ);
+        const baseTime = (bar * perBar + step) * beatsPerStep;
+        for (let i = 0; i < ratchet; i++) {
+          notes = [
+            ...notes,
+            {
+              time: baseTime + i * sliceBeats,
+              duration: hitBeats,
+              key: key & 0x7f,
+              vel,
+            },
+          ];
+        }
       });
     });
   });

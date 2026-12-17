@@ -21,19 +21,18 @@ import {
 } from '../util/transport-clock';
 import { frame } from '../util/time';
 import { CYCLE_EDGE } from '../util/loop-quantize';
-import {
-  DRUMS_TRACK_ID,
-  isTrackScheduling,
-  setTransportStartTime,
-} from '../state/transport';
+import { DRUMS_TRACK_ID, isTrackScheduling, setTransportStartTime } from '../state/transport';
 import { totalSteps, clearCuedBar } from '../state/sequencer';
 import { barCount, measuresList } from '../state/sequencer-measures';
 import {
-  drumsRowCount,
-  getDrumsPattern,
-  getDrumsTrack,
-  rowSample,
-} from '../state/drums';
+  passesProb,
+  stepOn,
+  stepProb,
+  stepRatchet,
+  stepReverse,
+  stepVel,
+} from '../util/step-event';
+import { drumsRowCount, getDrumsPattern, getDrumsTrack, rowSample } from '../state/drums';
 import { getActiveLoopCycle } from '../state/loops';
 
 const drumsUi = (state) => state.ui?.drums ?? {};
@@ -61,7 +60,7 @@ const cycleDuration = (state) => transportStepTime(state) * stepCount(state);
 
 const barForCycle = (state, cycle) => {
   const bars = Math.max(1, barCount(state));
-  return (((barAtCycle0 % bars) + cycle) % bars + bars) % bars;
+  return ((((barAtCycle0 % bars) + cycle) % bars) + bars) % bars;
 };
 
 const sessionStartTime = (state) => state.transport?.startTime ?? 0;
@@ -129,11 +128,17 @@ export const getDrumsRecordTiming = (state) => {
   return { playhead, playBar };
 };
 
-const playStepAt = (state, bar, step, when) => {
+const playStepAt = (state, bar, step, when, stepDuration, cycle) => {
   const rowCount = drumsRowCount(state);
   const measure = measuresList(state)[bar] ?? {};
   for (let row = 0; row < rowCount; row++) {
-    if (!measure[row]?.[step]) continue;
+    const cell = measure[row]?.[step];
+    if (!stepOn(cell)) continue;
+    const vel = stepVel(cell);
+    if (vel <= 0) continue;
+    const prob = stepProb(cell);
+    if (!passesProb(prob, cycle)) continue;
+
     const assignment = rowSample(getDrumsTrack(state)?.rows?.[row]);
     if (!assignment) continue;
     const buffer = samples.get(samples.key(assignment.kit, assignment.sample));
@@ -141,7 +146,13 @@ const playStepAt = (state, bar, step, when) => {
       console.warn('sequencer: missing buffer', assignment.kit, assignment.sample);
       continue;
     }
-    play(buffer, when, row);
+
+    const ratchet = stepRatchet(cell);
+    const reverse = stepReverse(cell);
+    const slice = stepDuration / ratchet;
+    for (let i = 0; i < ratchet; i++) {
+      play(buffer, when + i * slice, row, { gain: vel, reverse });
+    }
   }
 };
 
@@ -156,7 +167,7 @@ const scheduleCycle = (state, cycle, fromStep = 0) => {
   for (let step = fromStep; step < steps; step++) {
     const when = base + step * dt;
     if (when <= now) continue;
-    playStepAt(state, bar, step, when);
+    playStepAt(state, bar, step, when, dt, cycle);
   }
 };
 
@@ -191,8 +202,7 @@ const runScheduling = (state) => {
   }
 
   if (cycle === latestCycle && drumsUi(state).cuedBar == null) {
-    const progress =
-      (context.currentTime - sessionStartTime(state) - cycle * duration) / duration;
+    const progress = (context.currentTime - sessionStartTime(state) - cycle * duration) / duration;
     if (progress > 0.7) {
       scheduleCycle(state, cycle + 1);
       latestCycle = cycle + 1;

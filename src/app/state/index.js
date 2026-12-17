@@ -29,6 +29,8 @@ export const initial = {
       cuedBar: null,
       deleteArmedBar: null,
       deleteArmedRow: null,
+      /** { bar, row, step } while step-details strip is open. */
+      stepDetails: null,
       measuresExpanded: false,
       panels: { library: false, settings: false },
     },

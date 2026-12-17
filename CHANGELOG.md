@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [0.15.0] - 2026-12-17
+
+### Added
+
+- Drum step details: long-press opens a strip under the steps (vel, reverse, ratchet ×1–4, prob)
+- Step cell union: off · `true` · velocity `0–1` · details object (`util/step-event`)
+- Playback: velocity gain, ratchet slices, sample reverse, prob (every-Nth by cycle + random %)
+- MIDI record writes velocity; MIDI/DAW export expands ratchet (reverse/prob stay project-only)
+
+### Changed
+
+- Step click: empty → on; plain on → off; details object → toggle strip; hold → open details
+- Ratchet pad: even stripes with fixed gaps; reverse as 0→1 fade (mask with ratchet)
+
+### Fixed
+
+- WaveSurfer HMR: drop stale in-flight creates so instances do not pile up in the waveform container
+
 ## [0.14.0] - 2026-12-17
 
 ### Changed

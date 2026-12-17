@@ -14,6 +14,17 @@
     flex-direction: column;
     gap: 0.75em;
 
+    .row-stack {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      // Let open step-details dropdowns paint above the next row.
+      &:has(.step-details.open) {
+        z-index: 6;
+      }
+    }
+
     .row {
       display: flex;
       flex-direction: row;
@@ -130,6 +141,10 @@
       }
 
       .step {
+        --step-vel: 1;
+        --step-ratchet: 1;
+        // Fixed px gaps; fills share the rest so ×3 stays even (no stretch hack).
+        --step-ratchet-gap: 2px;
         @include btn-toggle;
         flex: 0 0 auto;
         line-height: var(--seq-step-h);
@@ -140,7 +155,68 @@
         transition:
           box-shadow 0.08s ease,
           background 0.1s,
-          color 0.1s;
+          color 0.1s,
+          opacity 0.1s;
+
+        // Keep the toggle border; clip fill so gradients don't paint under it.
+        background-clip: padding-box;
+
+        // Vel → opacity. Ratchet → even stripes filling the pad. Reverse → 0→1 fade.
+        &.active {
+          opacity: calc(0.4 + 0.6 * var(--step-vel));
+          color: var(--app-btn-primary-text);
+          background-color: var(--app-btn-primary-bg);
+          background-image: none;
+          // btn-toggle.active clears the border — keep secondary rim in all states.
+          border: 1px solid var(--app-btn-secondary-border);
+        }
+
+        &.active.ratchet {
+          // N fills + (N-1) gaps = 100%; repeating period's trailing gap clips off.
+          --step-ratchet-fill: calc(
+            (100% - (var(--step-ratchet) - 1) * var(--step-ratchet-gap)) / var(--step-ratchet)
+          );
+          --step-ratchet-period: calc(var(--step-ratchet-fill) + var(--step-ratchet-gap));
+          background-color: var(--app-btn-secondary-bg);
+          background-image: repeating-linear-gradient(
+            90deg,
+            var(--app-btn-primary-bg) 0,
+            var(--app-btn-primary-bg) var(--step-ratchet-fill),
+            transparent var(--step-ratchet-fill),
+            transparent var(--step-ratchet-period)
+          );
+        }
+
+        // Fade secondary→primary (not `transparent`) — avoids the dark edge from
+        // interpolating transparent as rgba(0,0,0,0).
+        &.active.reverse {
+          background-color: var(--app-btn-secondary-bg);
+          background-image: linear-gradient(
+            90deg,
+            var(--app-btn-secondary-bg),
+            var(--app-btn-primary-bg)
+          );
+        }
+
+        &.active.ratchet.reverse {
+          --step-ratchet-fill: calc(
+            (100% - (var(--step-ratchet) - 1) * var(--step-ratchet-gap)) / var(--step-ratchet)
+          );
+          --step-ratchet-period: calc(var(--step-ratchet-fill) + var(--step-ratchet-gap));
+          background-image: repeating-linear-gradient(
+            90deg,
+            var(--app-btn-primary-bg) 0,
+            var(--app-btn-primary-bg) var(--step-ratchet-fill),
+            transparent var(--step-ratchet-fill),
+            transparent var(--step-ratchet-period)
+          );
+          -webkit-mask-image: linear-gradient(90deg, #0000, #000);
+          mask-image: linear-gradient(90deg, #0000, #000);
+        }
+
+        &.focused {
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-btn-primary-bg) 55%, transparent);
+        }
 
         &.playhead:not(.active) {
           box-shadow: 0 0 0 2px var(--app-text);
@@ -177,6 +253,105 @@
             color: var(--app-text);
             transform: none;
           }
+        }
+      }
+    }
+
+    // Under the steps column only (offset past the row label wrap).
+    .step-details {
+      --seq-label-w: calc(17 * 0.6em);
+      --seq-details-h: var(--seq-step-h);
+      position: relative;
+      box-sizing: border-box;
+      margin-left: calc(var(--seq-label-w) + var(--seq-step-gap));
+      max-height: 0;
+      opacity: 0;
+      // Clip while closed/animating; open must be visible so dropdown menus escape.
+      overflow: hidden;
+      display: flex;
+      flex-flow: row nowrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5em;
+      padding: 0;
+      transition:
+        max-height 0.25s ease,
+        opacity 0.2s ease,
+        padding 0.25s ease;
+
+      &.open {
+        max-height: calc(var(--seq-details-h) + 0.5em);
+        min-height: var(--seq-details-h);
+        opacity: 1;
+        padding: 0.25em 0;
+        overflow: visible;
+        z-index: 8;
+      }
+
+      .step-details-vel {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4em;
+        font-size: 0.7em;
+        @include label-muted;
+        flex: 1 1 8em;
+        min-width: 6em;
+        max-width: 14em;
+
+        input[type='range'] {
+          flex: 1 1 auto;
+          min-width: 4em;
+          height: 1.4em;
+        }
+      }
+
+      .step-details-actions {
+        display: inline-flex;
+        flex-flow: row nowrap;
+        align-items: center;
+        gap: 0.25em;
+        flex: 0 0 auto;
+      }
+
+      .step-details-reverse,
+      .step-details-clear,
+      .step-details-hide {
+        @include btn-toggle;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 2.4em;
+        height: 2.4em;
+        padding: 0;
+        font-size: 0.75em;
+        line-height: 1;
+
+        .fa {
+          font-size: 1.1em;
+        }
+      }
+
+      .dropdown.step-details-ratchet,
+      .dropdown.step-details-prob {
+        position: relative;
+        flex: 0 0 auto;
+        font-size: 0.75em;
+        z-index: 9;
+
+        .handle {
+          @include btn-toggle;
+          display: inline-flex;
+          align-items: center;
+          gap: 0.35em;
+          height: 2.4em;
+          padding: 0 0.65em;
+          white-space: nowrap;
+        }
+
+        ul {
+          z-index: 30;
         }
       }
     }
