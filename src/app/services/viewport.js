@@ -289,15 +289,28 @@ export const start = ({ state$ }) => {
       .subscribe(() => dispatch(patch(['viewport', 'fullscreen'], isFullscreen()))),
   );
 
-  // Library path: measure size before UI patch, then FLIP after paint.
+  // Library path: FLIP resize while the pane stays open. Skip when open/close
+  // flips in the same update (e.g. loops select → section path + .visible) —
+  // otherwise animateBoxSize sets transition:none and kills the slide-in.
   subs.push(
     state$
       .pipe(
-        map((s) => (s.library?.path ?? []).join('\0')),
-        distinctUntilChanged(),
+        map((s) => ({
+          path: (s.library?.path ?? []).join('\0'),
+          open: libraryOpen({
+            activeWorkspace: s.ui?.activeWorkspace,
+            selectedRow: s.ui?.drums?.selectedRow,
+            selectedSlot: s.ui?.loops?.selectedSlot,
+            drumsLibrary: s.ui?.drums?.panels?.library,
+            loopsLibrary: s.ui?.loops?.panels?.library,
+          }),
+        })),
+        distinctUntilChanged((a, b) => a.path === b.path && a.open === b.open),
         pairwise(),
       )
-      .subscribe(() => {
+      .subscribe(([prev, next]) => {
+        if (prev.path === next.path) return;
+        if (!prev.open || !next.open) return;
         const el = document.querySelector('.workspace .library.visible');
         if (!el) return;
         const from = el.getBoundingClientRect();

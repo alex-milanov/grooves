@@ -1,5 +1,6 @@
 import { main, div, header, button, h2, i, span, label, input } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
+import { clearDelay, delay, hasDelay } from '../../../util/delay';
 import { slotPlayRecProgress } from '../../../util/loop-progress';
 import { slotTempoPulseEnabled, slotTempoPulseTransform } from '../../../util/loop-pulse';
 import { anyLoopSlotActive } from '../../../state/transport';
@@ -36,37 +37,7 @@ import {
 import dropdown, { caret } from '../../components/dropdown';
 import inputLevel from '../../components/input-level';
 
-const LONG_PRESS_MS = 450;
-
 let slotClickTimer = null;
-let holdTimer = null;
-let holdSlot = null;
-let holdFired = false;
-
-const clearHoldTimer = () => {
-  if (holdTimer) {
-    clearTimeout(holdTimer);
-    holdTimer = null;
-  }
-  holdSlot = null;
-};
-
-const startHold = (index) => {
-  clearHoldTimer();
-  holdFired = false;
-  holdSlot = index;
-  holdTimer = setTimeout(() => {
-    holdTimer = null;
-    if (holdSlot === index) {
-      holdFired = true;
-      dispatch(armDeleteLoopSlot(index));
-    }
-  }, LONG_PRESS_MS);
-};
-
-const endHold = () => {
-  clearHoldTimer();
-};
 
 const clearSlotClickTimer = () => {
   if (slotClickTimer) {
@@ -76,12 +47,6 @@ const clearSlotClickTimer = () => {
 };
 
 const onSlotClick = (index, ev) => {
-  if (holdFired) {
-    holdFired = false;
-    ev.preventDefault();
-    ev.stopPropagation();
-    return;
-  }
   if (ev.detail > 1) return;
   clearSlotClickTimer();
 
@@ -133,68 +98,71 @@ const slotStrip = (state, index) => {
   const slotLabel = slot?.sample || `Slot ${index + 1}`;
 
   return div(`.loop-slot[data-slot="${index}"]`, [
-    div(
-      '.loop-slot-select-field',
-      {
-        class: {
-          // Delete-arm is not a select — keep select chrome off while armed.
-          active: isSelected && !deleteArmed,
-          assigned: hasContent,
-          'delete-armed': deleteArmed,
-          'panel-library': isSelected && !deleteArmed && panels.library,
-          'panel-settings': isSelected && !deleteArmed && panels.settings,
-        },
-      },
-      [
-        button(
-          '.loop-slot-select',
-          {
-            props: {
-              type: 'button',
-              title: slot?.sample
-                ? `${slot.sample} · Hold: delete`
-                : isSelected
-                  ? 'Click: deselect · Double-click: library · Hold: delete'
-                  : 'Click: select · Double-click: library · Hold: delete',
-            },
-            on: {
-              pointerdown: (ev) => {
-                if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-                if (!canDelete) return;
-                startHold(index);
-              },
-              pointerup: endHold,
-              pointerleave: endHold,
-              pointercancel: endHold,
-              click: (ev) => onSlotClick(index, ev),
-              dblclick: (ev) => onSlotDblClick(index, ev),
-              contextmenu: (ev) => ev.preventDefault(),
-            },
+    div('.loop-slot-select-wrap', [
+      button(
+        '.loop-slot-select',
+        {
+          class: {
+            // Delete-arm is not a select — keep select chrome off while armed.
+            active: isSelected && !deleteArmed,
+            assigned: hasContent,
+            'delete-armed': deleteArmed,
+            'panel-library': isSelected && !deleteArmed && panels.library,
+            'panel-settings': isSelected && !deleteArmed && panels.settings,
           },
-          slotLabel,
-        ),
-        deleteArmed
-          ? button(
-              '.loop-slot-delete',
-              {
-                props: {
-                  type: 'button',
-                  title: `Delete slot ${index + 1}`,
-                  'aria-label': `Delete slot ${index + 1}`,
-                },
-                on: {
-                  click: (ev) => {
-                    ev.stopPropagation();
-                    clearSlotClickTimer();
-                    dispatch(removeLoopSlot(index));
-                  },
+          props: {
+            type: 'button',
+            title: slot?.sample
+              ? `${slot.sample} · Hold: delete`
+              : isSelected
+                ? 'Click: deselect · Double-click: library · Hold: delete'
+                : 'Click: select · Double-click: library · Hold: delete',
+          },
+          on: {
+            pointerdown: (ev) => {
+              if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+              if (canDelete) {
+                delay(`loop-${index}`, () => dispatch(armDeleteLoopSlot(index)));
+              }
+              if (state.ui?.loops?.deleteArmedSlot != null && state.ui.loops.deleteArmedSlot !== index) {
+                dispatch(clearDeleteArmedSlot);
+              }
+            },
+            pointerup: (ev) => {
+              if (hasDelay(`loop-${index}`) || !canDelete) onSlotClick(index, ev);
+              clearDelay(`loop-${index}`);
+            },
+            pointerleave: () => clearDelay(`loop-${index}`),
+            pointercancel: () => clearDelay(`loop-${index}`),
+            dblclick: (ev) => onSlotDblClick(index, ev),
+            contextmenu: (ev) => ev.preventDefault(),
+          },
+        },
+        slotLabel,
+      ),
+      deleteArmed
+        ? button(
+            '.loop-slot-delete',
+            {
+              props: {
+                type: 'button',
+                title: `Delete slot ${index + 1}`,
+                'aria-label': `Delete slot ${index + 1}`,
+              },
+              on: {
+                pointerdown: (ev) => ev.stopPropagation(),
+                click: (ev) => {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  clearSlotClickTimer();
+                  dispatch(removeLoopSlot(index));
                 },
               },
-              [i('.fa.fa-trash-o')],
-            )
-          : null,
-      ],
-    ),
+            },
+            [i('.fa.fa-trash-o')],
+          )
+        : null,
+    ]),
     button(
       '.play-rec',
       {

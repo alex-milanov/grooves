@@ -12,11 +12,7 @@
     overflow: hidden;
   }
 
-  // Lock open width so Library/Session/Chat match Search (no shrink on tab switch).
-  &.visible {
-    min-width: 17em;
-    max-width: 17em;
-  }
+  // Open width locked via `.library.visible` (min/max 17em, both transitioned).
 
   .side-pane-tabs {
     flex: 0 0 auto;

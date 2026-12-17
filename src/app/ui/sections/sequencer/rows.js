@@ -1,5 +1,6 @@
 import { div, button, i } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
+import { clearDelay, delay, hasDelay } from '../../../util/delay';
 import { measureStepOn, toggleMeasureStep } from '../../../state/sequencer-measures';
 import { drumsRowCount, getDrumsRows, rowSample } from '../../../state/drums';
 import {
@@ -15,37 +16,6 @@ const list = (length) => new Array(length).fill(0);
 const shorten = (name, max = 14) => (name.length > max ? `${name.slice(0, max - 1)}…` : name);
 
 const drumsUi = (state) => state.ui?.drums ?? {};
-
-const LONG_PRESS_MS = 450;
-
-let holdTimer = null;
-let holdRow = null;
-let holdFired = false;
-
-const clearHoldTimer = () => {
-  if (holdTimer) {
-    clearTimeout(holdTimer);
-    holdTimer = null;
-  }
-  holdRow = null;
-};
-
-const startHold = (row) => {
-  clearHoldTimer();
-  holdFired = false;
-  holdRow = row;
-  holdTimer = setTimeout(() => {
-    holdTimer = null;
-    if (holdRow === row) {
-      holdFired = true;
-      dispatch(armDeleteRow(row));
-    }
-  }, LONG_PRESS_MS);
-};
-
-const endHold = () => {
-  clearHoldTimer();
-};
 
 const stepCell = (state, bar, row, step, playhead) =>
   div('.step', {
@@ -84,78 +54,70 @@ export default (state, { rows, bar, stepsPerBar: perBar, playhead, onRowClick, o
       return div(
         '.row',
         [].concat(
-          div(
-            '.row-select-field',
-            {
-              class: {
-                active: isSelected && !deleteArmed,
-                assigned: !!assignment,
-                'delete-armed': deleteArmed,
-                'panel-library': isSelected && !deleteArmed && panels.library,
-                'panel-settings': isSelected && !deleteArmed && panels.settings,
-              },
-            },
-            [
-              button(
-                '.row-select',
-                {
-                  props: {
-                    type: 'button',
-                    title: isSelected
-                      ? 'Click: deselect · Double-click: library · Hold: delete'
-                      : 'Click: select · Double-click: library · Hold: delete',
+          div('.row-select-wrap', [
+            button(
+              '.row-select',
+              {
+                class: {
+                  active: isSelected && !deleteArmed,
+                  assigned: !!assignment,
+                  'delete-armed': deleteArmed,
+                  'panel-library': isSelected && !deleteArmed && panels.library,
+                  'panel-settings': isSelected && !deleteArmed && panels.settings,
+                },
+                props: {
+                  type: 'button',
+                  title: isSelected
+                    ? 'Click: deselect · Double-click: library · Hold: delete'
+                    : 'Click: select · Double-click: library · Hold: delete',
+                },
+                on: {
+                  pointerdown: (ev) => {
+                    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+                    if (canDelete) {
+                      delay(`seq-${row}`, () => dispatch(armDeleteRow(row)));
+                    }
+                    if (ui.deleteArmedRow != null && ui.deleteArmedRow !== row) {
+                      dispatch(clearDeleteArmedRow);
+                    }
                   },
-                  on: {
-                    pointerdown: (ev) => {
-                      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-                      if (!canDelete) return;
-                      startHold(row);
+                  pointerup: (ev) => {
+                    if (hasDelay(`seq-${row}`) || !canDelete) onRowClick(row, ev);
+                    clearDelay(`seq-${row}`);
+                  },
+                  pointerleave: () => clearDelay(`seq-${row}`),
+                  pointercancel: () => clearDelay(`seq-${row}`),
+                  dblclick: (ev) => {
+                    dispatch(clearDeleteArmedRow);
+                    onRowDblClick(row, ev);
+                  },
+                  contextmenu: (ev) => ev.preventDefault(),
+                },
+              },
+              rowLabel,
+            ),
+            deleteArmed
+              ? button(
+                  '.row-delete',
+                  {
+                    props: {
+                      type: 'button',
+                      title: `Delete row ${row + 1}`,
+                      'aria-label': `Delete row ${row + 1}`,
                     },
-                    pointerup: endHold,
-                    pointerleave: endHold,
-                    pointercancel: endHold,
-                    click: (ev) => {
-                      if (holdFired) {
-                        holdFired = false;
+                    on: {
+                      pointerdown: (ev) => ev.stopPropagation(),
+                      click: (ev) => {
                         ev.preventDefault();
                         ev.stopPropagation();
-                        return;
-                      }
-                      if (ui.deleteArmedRow != null && ui.deleteArmedRow !== row) {
-                        dispatch(clearDeleteArmedRow);
-                      }
-                      onRowClick(row, ev);
+                        dispatch(removeRow(row));
+                      },
                     },
-                    dblclick: (ev) => {
-                      dispatch(clearDeleteArmedRow);
-                      onRowDblClick(row, ev);
-                    },
-                    contextmenu: (ev) => ev.preventDefault(),
                   },
-                },
-                rowLabel,
-              ),
-              deleteArmed
-                ? button(
-                    '.row-delete',
-                    {
-                      props: {
-                        type: 'button',
-                        title: `Delete row ${row + 1}`,
-                        'aria-label': `Delete row ${row + 1}`,
-                      },
-                      on: {
-                        click: (ev) => {
-                          ev.stopPropagation();
-                          dispatch(removeRow(row));
-                        },
-                      },
-                    },
-                    [i('.fa.fa-trash-o')],
-                  )
-                : null,
-            ],
-          ),
+                  [i('.fa.fa-trash-o')],
+                )
+              : null,
+          ]),
           list(perBar).map((_, step) => stepCell(state, bar, row, step, playhead)),
         ),
       );

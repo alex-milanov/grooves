@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-17
+
+### Changed
+
+- Row/slot select: chrome + interaction on the button; wrap is layout-only; delete overlays with higher z-index
+- Shared `util/delay` for long-press arm on sequencer rows and loop slots (pending-timer click gate)
+
+### Fixed
+
+- Loops library slide-in killed when path/section changed in the same update as open (path FLIP set `transition: none`)
+- Library open width: transition `min-width` with `max-width` so the pane slides instead of jumping
+- HMR dispose: stop calling `vnode$.complete()` (piped Observable, not a Subject)
+
 ## [0.13.0] - 2026-12-13
 
 ### Added

@@ -76,9 +76,9 @@ if (module.hot) {
     audioGate.stop();
     devices.stop();
     patchSubscription.unsubscribe();
+    // vnode$ is a shared Observable (frame$), not a Subject — unsubscribing the
+    // patch stream drops the refCount and stops RAF; do not call .complete().
     state$.complete();
-    vnode$.complete();
-    // document.body.innerHTML = document.body.innerHTML;
   });
   module.hot.accept(function () {
     // Shape changes need a full reload; Parcel often forces one anyway.
