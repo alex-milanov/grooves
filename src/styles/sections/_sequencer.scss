@@ -155,17 +155,22 @@
         transition:
           box-shadow 0.08s ease,
           background 0.1s,
-          color 0.1s,
-          opacity 0.1s;
+          border-color 0.1s,
+          color 0.1s;
 
         // Keep the toggle border; clip fill so gradients don't paint under it.
         background-clip: padding-box;
 
-        // Vel → opacity. Ratchet → even stripes filling the pad. Reverse → 0→1 fade.
+        // Vel → fill alpha only (rim stays solid). Ratchet → stripes. Reverse → 0→1 fade.
         &.active {
-          opacity: calc(0.4 + 0.6 * var(--step-vel));
+          --step-vel-pct: calc((0.4 + 0.6 * var(--step-vel)) * 100%);
+          --step-fill: color-mix(
+            in srgb,
+            var(--app-btn-primary-bg) var(--step-vel-pct),
+            transparent
+          );
           color: var(--app-btn-primary-text);
-          background-color: var(--app-btn-primary-bg);
+          background-color: var(--step-fill);
           background-image: none;
           // btn-toggle.active clears the border — keep secondary rim in all states.
           border: 1px solid var(--app-btn-secondary-border);
@@ -180,8 +185,8 @@
           background-color: var(--app-btn-secondary-bg);
           background-image: repeating-linear-gradient(
             90deg,
-            var(--app-btn-primary-bg) 0,
-            var(--app-btn-primary-bg) var(--step-ratchet-fill),
+            var(--step-fill) 0,
+            var(--step-fill) var(--step-ratchet-fill),
             transparent var(--step-ratchet-fill),
             transparent var(--step-ratchet-period)
           );
@@ -191,11 +196,7 @@
         // interpolating transparent as rgba(0,0,0,0).
         &.active.reverse {
           background-color: var(--app-btn-secondary-bg);
-          background-image: linear-gradient(
-            90deg,
-            var(--app-btn-secondary-bg),
-            var(--app-btn-primary-bg)
-          );
+          background-image: linear-gradient(90deg, var(--app-btn-secondary-bg), var(--step-fill));
         }
 
         &.active.ratchet.reverse {
@@ -205,13 +206,16 @@
           --step-ratchet-period: calc(var(--step-ratchet-fill) + var(--step-ratchet-gap));
           background-image: repeating-linear-gradient(
             90deg,
-            var(--app-btn-primary-bg) 0,
-            var(--app-btn-primary-bg) var(--step-ratchet-fill),
+            var(--step-fill) 0,
+            var(--step-fill) var(--step-ratchet-fill),
             transparent var(--step-ratchet-fill),
             transparent var(--step-ratchet-period)
           );
+          // Fade fill only — leave the rim at full strength.
           -webkit-mask-image: linear-gradient(90deg, #0000, #000);
           mask-image: linear-gradient(90deg, #0000, #000);
+          -webkit-mask-clip: padding-box;
+          mask-clip: padding-box;
         }
 
         &.focused {
