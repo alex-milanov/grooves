@@ -52,6 +52,12 @@ let cueTargetBar = null;
 let cueUiHoldStep = null;
 /** Measure played by audio cycle 0. */
 let barAtCycle0 = 0;
+/** Cap pattern-edit reschedules while a slider/knob is moving. */
+const RESCHEDULE_THROTTLE_MS = 16;
+let rescheduleTimer = null;
+let rescheduleLastAt = 0;
+/** `null` = rebuild every row; otherwise a Set of row indices. */
+let pendingRescheduleRows;
 
 const stepCount = (state) => totalSteps(state);
 const transportStepTime = (state) =>
@@ -128,10 +134,11 @@ export const getDrumsRecordTiming = (state) => {
   return { playhead, playBar };
 };
 
-const playStepAt = (state, bar, step, when, stepDuration, cycle) => {
+const playStepAt = (state, bar, step, when, stepDuration, cycle, onlyRows = null) => {
   const rowCount = drumsRowCount(state);
   const measure = measuresList(state)[bar] ?? {};
   for (let row = 0; row < rowCount; row++) {
+    if (onlyRows && !onlyRows.includes(row)) continue;
     const cell = measure[row]?.[step];
     if (!stepOn(cell)) continue;
     const vel = stepVel(cell);
@@ -156,8 +163,8 @@ const playStepAt = (state, bar, step, when, stepDuration, cycle) => {
   }
 };
 
-/** Schedule one bar-cycle of hits. */
-const scheduleCycle = (state, cycle, fromStep = 0) => {
+/** Schedule one bar-cycle of hits. `onlyRows` limits work to edited rows. */
+const scheduleCycle = (state, cycle, fromStep = 0, onlyRows = null) => {
   if (!isTrackScheduling(state, DRUMS_TRACK_ID)) return;
   const steps = stepCount(state);
   const dt = transportStepTime(state);
@@ -167,8 +174,69 @@ const scheduleCycle = (state, cycle, fromStep = 0) => {
   for (let step = fromStep; step < steps; step++) {
     const when = base + step * dt;
     if (when <= now) continue;
-    playStepAt(state, bar, step, when, dt, cycle);
+    playStepAt(state, bar, step, when, dt, cycle, onlyRows);
   }
+};
+
+const stepCellEqual = (a, b) => {
+  if (a === b) return true;
+  const aOn = stepOn(a);
+  const bOn = stepOn(b);
+  if (!aOn && !bOn) return true;
+  if (aOn !== bOn) return false;
+  return (
+    stepVel(a) === stepVel(b) &&
+    stepReverse(a) === stepReverse(b) &&
+    stepRatchet(a) === stepRatchet(b) &&
+    stepProb(a) === stepProb(b)
+  );
+};
+
+/** Rows whose pattern cells changed, or `null` when the kit must be rebuilt. */
+const changedPatternRows = (prev, next) => {
+  if (drumsRowCount(prev) !== drumsRowCount(next)) return null;
+  const prevMeasures = measuresList(prev);
+  const nextMeasures = measuresList(next);
+  if (prevMeasures.length !== nextMeasures.length) return null;
+  const steps = stepCount(next);
+  const rows = drumsRowCount(next);
+  const changed = [];
+  for (let row = 0; row < rows; row++) {
+    let dirty = false;
+    for (let bar = 0; bar < nextMeasures.length && !dirty; bar++) {
+      const prevSteps = prevMeasures[bar]?.[row];
+      const nextSteps = nextMeasures[bar]?.[row];
+      for (let step = 0; step < steps; step++) {
+        if (!stepCellEqual(prevSteps?.[step], nextSteps?.[step])) {
+          dirty = true;
+          break;
+        }
+      }
+    }
+    if (dirty) changed.push(row);
+  }
+  return changed;
+};
+
+const changedSampleRows = (prev, next) => {
+  if (drumsRowCount(prev) !== drumsRowCount(next)) return null;
+  const changed = [];
+  const rows = drumsRowCount(next);
+  for (let row = 0; row < rows; row++) {
+    const a = rowSample(getDrumsTrack(prev)?.rows?.[row]);
+    const b = rowSample(getDrumsTrack(next)?.rows?.[row]);
+    if ((a?.kit ?? null) !== (b?.kit ?? null) || (a?.sample ?? null) !== (b?.sample ?? null)) {
+      changed.push(row);
+    }
+  }
+  return changed;
+};
+
+const unionRows = (a, b) => {
+  if (a == null || b == null) return null;
+  if (!a.length) return b;
+  if (!b.length) return a;
+  return [...new Set([...a, ...b])];
 };
 
 const runScheduling = (state) => {
@@ -274,19 +342,78 @@ const transportChanged = (a, b) =>
   a.transport?.resolution === b.transport?.resolution &&
   measuresList(a).length === measuresList(b).length;
 
-const rescheduleRemainder = (state) => {
+const rescheduleRemainder = (state, onlyRows = null) => {
   const { cycle, cutoffTime, rescheduleFrom, steps } = audioCycleTiming(state);
-  cancelScheduledAfter(cutoffTime);
-  if (rescheduleFrom < steps) scheduleCycle(state, cycle, rescheduleFrom);
-  if (drumsUi(state).cuedBar == null) {
-    scheduleCycle(state, cycle + 1, 0);
-    latestCycle = cycle + 1;
-  } else {
-    latestCycle = cycle;
+  const scoped = Array.isArray(onlyRows) && onlyRows.length ? onlyRows : null;
+  if (!scoped) {
+    cancelScheduledAfter(cutoffTime);
+    if (rescheduleFrom < steps) scheduleCycle(state, cycle, rescheduleFrom);
+    if (drumsUi(state).cuedBar == null) {
+      scheduleCycle(state, cycle + 1, 0);
+      latestCycle = cycle + 1;
+    } else {
+      latestCycle = cycle;
+    }
+    return;
+  }
+
+  for (const row of scoped) {
+    cancelScheduledAfter(cutoffTime, row);
+    if (rescheduleFrom < steps) scheduleCycle(state, cycle, rescheduleFrom, [row]);
+    if (drumsUi(state).cuedBar == null) {
+      scheduleCycle(state, cycle + 1, 0, [row]);
+    }
+  }
+};
+
+const clearRescheduleQueue = () => {
+  if (rescheduleTimer != null) {
+    clearTimeout(rescheduleTimer);
+    rescheduleTimer = null;
+  }
+  pendingRescheduleRows = undefined;
+  rescheduleLastAt = 0;
+};
+
+const flushReschedule = () => {
+  rescheduleTimer = null;
+  const rows = pendingRescheduleRows;
+  pendingRescheduleRows = undefined;
+  rescheduleLastAt = Date.now();
+  const state = state$Ref?.getValue();
+  if (!state || !isTrackScheduling(state, DRUMS_TRACK_ID) || rows === undefined) return;
+  rescheduleRemainder(state, rows == null ? null : [...rows]);
+};
+
+const queueReschedule = (rows) => {
+  if (rows == null) pendingRescheduleRows = null;
+  else if (pendingRescheduleRows !== null) {
+    const next = pendingRescheduleRows ?? new Set();
+    rows.forEach((row) => next.add(row));
+    pendingRescheduleRows = next;
+  }
+  if (pendingRescheduleRows !== null && pendingRescheduleRows.size === 0) {
+    pendingRescheduleRows = undefined;
+    return;
+  }
+
+  const now = Date.now();
+  const wait = RESCHEDULE_THROTTLE_MS - (now - rescheduleLastAt);
+  if (wait <= 0) {
+    if (rescheduleTimer != null) {
+      clearTimeout(rescheduleTimer);
+      rescheduleTimer = null;
+    }
+    flushReschedule();
+    return;
+  }
+  if (rescheduleTimer == null) {
+    rescheduleTimer = setTimeout(flushReschedule, wait);
   }
 };
 
 const pauseGracefully = (state) => {
+  clearRescheduleQueue();
   cancelScheduledAfter(audioCycleTiming(state).cutoffTime);
   // Freeze editing focus on the bar that was playing (or held during cue).
   const holdBar =
@@ -302,6 +429,7 @@ const pauseGracefully = (state) => {
 };
 
 const stopImmediately = () => {
+  clearRescheduleQueue();
   cancelAllScheduled();
   latestCycle = -1;
   clearCueArm();
@@ -319,7 +447,10 @@ const stopImmediately = () => {
   );
 };
 
-const reset = stopImmediately;
+const reset = () => {
+  clearRescheduleQueue();
+  stopImmediately();
+};
 
 /** Ensure a usable session anchor; returns the startTime scheduling must use (sync). */
 const anchorTransportStart = (state) => {
@@ -492,11 +623,18 @@ export const start = ({ state$ }) => {
       .pipe(
         filter((s) => isTrackScheduling(s, DRUMS_TRACK_ID)),
         pairwise(),
-        filter(
-          ([prev, next]) => getDrumsPattern(prev)?.measures !== getDrumsPattern(next)?.measures,
-        ),
       )
-      .subscribe(([, next]) => rescheduleRemainder(next)),
+      .subscribe(([prev, next]) => {
+        if (drumsRowCount(prev) !== drumsRowCount(next)) {
+          queueReschedule(null);
+          return;
+        }
+        const patternChanged = getDrumsPattern(prev)?.measures !== getDrumsPattern(next)?.measures;
+        const sampleRows = changedSampleRows(prev, next);
+        if (!patternChanged && !sampleRows?.length) return;
+        const patternRows = patternChanged ? changedPatternRows(prev, next) : [];
+        queueReschedule(unionRows(patternRows, sampleRows ?? []));
+      }),
   );
 
   onStop = () => {

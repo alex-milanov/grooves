@@ -9,6 +9,7 @@ import { initial } from './state';
 import { serializeTheme } from './util/theme';
 import { frame } from './util/time';
 import { rememberHmrUrlFromLocation } from './util/load-mode';
+import startCssCompat from './util/css-compat';
 // services
 import viewport from './services/viewport';
 import library from './services/library';
@@ -24,6 +25,8 @@ import devices from './services/devices';
 
 // ui
 import ui from './ui';
+
+startCssCompat();
 
 let state$ = init(initial);
 

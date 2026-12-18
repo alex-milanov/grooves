@@ -1,0 +1,26 @@
+---
+description: Explain each action and why before running commands or making changes
+alwaysApply: true
+---
+
+# Explain before acting
+
+Before any command, search, install, file edit, or other tool use, tell the user in chat:
+
+1. What you are about to do
+2. Why you are doing it
+
+Do this before the tool call, not only after. After the step finishes, add at least one sentence with the result.
+
+Do not run a silent batch of commands and then summarize. One step, then an update, then the next step.
+
+```text
+# BAD
+[runs pnpm add, edits files, restarts servers]
+Done.
+
+# GOOD
+I'm going to add a CSS packager next, because Chrome 83 cannot parse the media queries Parcel currently emits.
+[then run the command]
+The install finished; next I'll add the packager file.
+```

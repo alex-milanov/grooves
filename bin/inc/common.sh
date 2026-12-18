@@ -169,12 +169,42 @@ find_android_sdk() {
   return 1
 }
 
+android_sdk_bindir() {
+  local name="$1"
+  local candidate
+  for candidate in \
+    "${ANDROID_HOME}/cmdline-tools/latest/bin/${name}" \
+    "${ANDROID_HOME}/cmdline-tools/bin/${name}" \
+    "${ANDROID_HOME}/tools/bin/${name}" \
+    "${ANDROID_HOME}/emulator/${name}" \
+    "${ANDROID_HOME}/platform-tools/${name}"
+  do
+    if [ -x "$candidate" ]; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  if command -v "$name" &>/dev/null; then
+    command -v "$name"
+    return 0
+  fi
+  return 1
+}
+
 ensure_android_sdk() {
   if find_android_sdk; then
-    # Prefer SDK platform-tools on PATH for adb
-    if [ -x "${ANDROID_HOME}/platform-tools/adb" ]; then
-      export PATH="${ANDROID_HOME}/platform-tools:${PATH}"
-    fi
+    # cmdline-tools / emulator are often missing from PATH even when the SDK is installed.
+    local bindir
+    for bindir in \
+      "${ANDROID_HOME}/cmdline-tools/latest/bin" \
+      "${ANDROID_HOME}/cmdline-tools/bin" \
+      "${ANDROID_HOME}/emulator" \
+      "${ANDROID_HOME}/platform-tools"
+    do
+      if [ -d "$bindir" ]; then
+        export PATH="${bindir}:${PATH}"
+      fi
+    done
     return 0
   fi
   echo "Android SDK not found. Set ANDROID_HOME or install Android Studio / cmdline-tools." >&2

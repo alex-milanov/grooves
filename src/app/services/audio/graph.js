@@ -197,6 +197,21 @@ export const syncLoopSlotMixer = (slots) => {
   }
 };
 
+const rowCountFromRouting = (routing) =>
+  (routing?.nodes ?? []).filter((n) => n.kind === 'fader' && (n.row != null || n.track != null))
+    .length;
+
+/** Live mixer/FX values on already-wired nodes — no reconnect. */
+export const syncMixerParams = (routing, rowParams, mixer, drumsChannel, loopsTrack = null) => {
+  const loopSlots = loopsTrack?.loop?.slots;
+  updateEdgeGains(routing, rowParams, drumsChannel, loopSlots);
+  syncRowMixer(rowParams, rowCountFromRouting(routing));
+  syncLoopSlotMixer(loopSlots);
+  syncMasterVolume(mixer);
+  syncBusParams(mixer);
+  syncPartLoopsMixer(loopsTrack?.channel);
+};
+
 export const applyRouting = (
   routing,
   rowParams,
@@ -208,15 +223,7 @@ export const applyRouting = (
   // Always (re)wire — connect() is idempotent via try/catch, and row-count
   // growth adds edges that must attach even when the graph was already wired.
   wireEdges(routing);
-  const loopSlots = loopsTrack?.loop?.slots;
-  updateEdgeGains(routing, rowParams, drumsChannel, loopSlots);
-  const rowCount = routing.nodes.filter(
-    (n) => n.kind === 'fader' && (n.row != null || n.track != null),
-  ).length;
-  syncRowMixer(rowParams, rowCount);
-  syncLoopSlotMixer(loopSlots);
-  syncMasterVolume(mixer);
-  syncBusParams(mixer);
+  syncMixerParams(routing, rowParams, mixer, drumsChannel, loopsTrack);
 };
 
 export const getRowInput = (row) => {
@@ -320,7 +327,7 @@ export const play = (buffer, when = context.currentTime, row = 0, meta = {}) => 
     source.connect(input);
   }
 
-  const entry = { source, when };
+  const entry = { source, when, row };
   scheduled.push(entry);
   source.onended = () => removeScheduled(entry);
 
@@ -333,10 +340,10 @@ export const play = (buffer, when = context.currentTime, row = 0, meta = {}) => 
   });
 };
 
-export const cancelScheduledAfter = (cutoff) => {
+export const cancelScheduledAfter = (cutoff, row = null) => {
   for (let i = scheduled.length - 1; i >= 0; i--) {
-    const { source, when } = scheduled[i];
-    if (when >= cutoff) {
+    const { source, when, row: scheduledRow } = scheduled[i];
+    if (when >= cutoff && (row == null || scheduledRow === row)) {
       try {
         source.stop(0);
       } catch (_) {

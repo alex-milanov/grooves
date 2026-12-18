@@ -1,4 +1,7 @@
 {
   "extends": ["@parcel/config-default"],
+  "packagers": {
+    "*.css": "./bin/parcel-css-packager.cjs"
+  },
   "reporters":  ["...", "parcel-reporter-static-files-copy"]
 }

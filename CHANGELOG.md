@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-18
+
+### Added
+
+- Chrome 83 / old WebView target: Parcel `--target default`, `scopeHoist` off, CSS packager keeps `max-width` queries
+- Chrome 83 CSS fallbacks: solid selected-step fill when `color-mix()` is missing; flex-gap spacing via `css-compat`
+- `./bin/init.sh --avd` and `./bin/start.sh --android --emulator`: create/boot the API 30 `alcatel-6025d` AVD and pin Cap to it when no phone is attached
+
+### Changed
+
+- Drum pattern/sample edits reschedule only the changed rows, throttled to 16ms
+- Mixer/FX knobs write live node params (`syncMixerParams`) instead of rewiring the graph; throttled to 16ms
+- Cap live-reload runs in the foreground so the device picker owns the TTY
+
+### Fixed
+
+- Old Android WebView (Chrome 83) can load Grooves: downleveled JS (`??=` / import maps) and media queries the packager no longer reprints as range syntax
 
 ## [0.15.1] - 2026-12-17
 

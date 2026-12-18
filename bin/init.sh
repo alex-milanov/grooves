@@ -3,6 +3,8 @@
 #
 # Usage:
 #   ./bin/init.sh --android
+#   ./bin/init.sh --avd
+#   ./bin/init.sh --android --avd
 #   ./bin/init.sh             # same as --android (Android-only project)
 #
 set -euo pipefail
@@ -12,13 +14,17 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$PROJECT_ROOT"
 # shellcheck source=inc/common.sh
 source "$SCRIPT_DIR/inc/common.sh"
+# shellcheck source=inc/avd.sh
+source "$SCRIPT_DIR/inc/avd.sh"
 
 DO_ANDROID=0
+DO_AVD=0
 
 usage() {
-  echo "Usage: $0 [--android] [--help]"
+  echo "Usage: $0 [--android] [--avd] [--help]"
   echo ""
   echo "  --android   Capacitor: ensure deps, cap add android if missing, patch shell (JDK + Android SDK)"
+  echo "  --avd       Install emulator packages and create/patch the ${GROOVES_AVD} AVD"
   echo ""
   echo "  (no flags)  Same as --android"
   echo ""
@@ -31,16 +37,25 @@ else
   for arg in "$@"; do
     case "$arg" in
       --android) DO_ANDROID=1 ;;
+      --avd) DO_AVD=1 ;;
       -h|--help) usage; exit 0 ;;
       *) echo "Unknown option: $arg" >&2; usage >&2; exit 1 ;;
     esac
   done
 fi
 
-require_pnpm
+if [ "$DO_ANDROID" -eq 1 ]; then
+  require_pnpm
+  echo "Installing dependencies..."
+  pnpm install
+fi
 
-echo "Installing dependencies..."
-pnpm install
+if [ "$DO_AVD" -eq 1 ]; then
+  echo "Preparing AVD ${GROOVES_AVD}..."
+  ensure_grooves_avd
+  echo "AVD ready."
+  echo "  Start:  ./bin/start.sh --android --emulator"
+fi
 
 if [ "$DO_ANDROID" -eq 1 ]; then
   if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then

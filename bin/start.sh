@@ -4,6 +4,7 @@
 # Usage:
 #   ./bin/start.sh                         # HTTPS :37852 (desktop) + HTTP :37853
 #   ./bin/start.sh --android               # + Cap live-reload via adb reverse → http://127.0.0.1:37853
+#   ./bin/start.sh --android --emulator    # boot the local AVD if needed, then Cap
 #   ./bin/start.sh --android --wifi        # same + adb over WiFi (unplug USB for audio I/O)
 #   ./bin/start.sh --android --no-hmr      # Cap against bundled dist (HMR off)
 #
@@ -13,6 +14,7 @@
 #   CAP_DEV_HOST       Cap live-reload host (default: 127.0.0.1 + adb reverse; set LAN IP to skip reverse)
 #   ADB_WIFI_IP        phone LAN IP for --wifi reconnect (no USB)
 #   ADB_TCP_PORT       phone adb tcp port (default 5555)
+#   GROOVES_AVD        emulator AVD name (default alcatel-6025d)
 #
 set -euo pipefail
 
@@ -23,24 +25,31 @@ cd "$PROJECT_ROOT"
 source "$SCRIPT_DIR/inc/common.sh"
 # shellcheck source=inc/adb-wifi.sh
 source "$SCRIPT_DIR/inc/adb-wifi.sh"
+# shellcheck source=inc/avd.sh
+source "$SCRIPT_DIR/inc/avd.sh"
 
 DO_ANDROID=0
 DO_HMR=1
 DO_WIFI=0
+DO_EMULATOR=0
 WIFI_IP=
+AVD_NAME=
 PARCEL_HTTPS_PORT="${PARCEL_HTTPS_PORT:-37852}"
 PARCEL_PORT="${PARCEL_PORT:-37853}"
 PARCEL_HTTP_PID=
 PARCEL_HTTPS_PID=
-CHILD_PIDS=()
+PARCEL_WATCH_PID=
 ADB_REVERSE_PORT=
+CLEANING=0
 
 usage() {
-  echo "Usage: $0 [--android] [--wifi [IP]] [--hmr|--no-hmr] [--port N] [--help]"
+  echo "Usage: $0 [--android] [--emulator] [--avd NAME] [--wifi [IP]] [--hmr|--no-hmr] [--port N] [--help]"
   echo ""
   echo "  Starts Parcel HTTPS :${PARCEL_HTTPS_PORT} (desktop) and HTTP :${PARCEL_PORT} (Cap)."
   echo ""
   echo "  --android       Cap sync + run (default: live-reload / HMR on → HTTP port)"
+  echo "  --emulator      Boot AVD ${GROOVES_AVD} if needed (implies --android)"
+  echo "  --avd NAME      Use this AVD (implies --emulator)"
   echo "  --wifi [IP]     adb over WiFi (implies --android); optional phone LAN IP"
   echo "  --hmr           Cap live-reload (default with --android)"
   echo "  --no-hmr        Cap run against synced dist/ (no --live-reload)"
@@ -55,6 +64,27 @@ usage() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --android) DO_ANDROID=1; shift ;;
+    --emulator) DO_EMULATOR=1; DO_ANDROID=1; shift ;;
+    --avd)
+      if [ -z "${2:-}" ] || [[ "${2}" == -* ]]; then
+        echo "--avd requires an AVD name" >&2
+        exit 1
+      fi
+      AVD_NAME="$2"
+      DO_EMULATOR=1
+      DO_ANDROID=1
+      shift 2
+      ;;
+    --avd=*)
+      AVD_NAME="${1#*=}"
+      if [ -z "$AVD_NAME" ]; then
+        echo "--avd requires an AVD name" >&2
+        exit 1
+      fi
+      DO_EMULATOR=1
+      DO_ANDROID=1
+      shift
+      ;;
     --wifi)
       DO_WIFI=1
       DO_ANDROID=1
@@ -138,15 +168,25 @@ wait_for_url() {
   return 1
 }
 
+stop_pid() {
+  local pid="${1:-}"
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  fi
+}
+
 stop_children() {
   local pid
-  for pid in "${CHILD_PIDS[@]:-}"; do
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-    fi
+  stop_pid "${PARCEL_WATCH_PID:-}"
+  PARCEL_WATCH_PID=
+  # Foreground Cap is a child of this script; Parcel watcher only signals us.
+  for pid in $(pgrep -P "$$" 2>/dev/null || true); do
+    case "$pid" in
+      "${PARCEL_HTTPS_PID:-}"|"${PARCEL_HTTP_PID:-}") continue ;;
+    esac
+    stop_pid "$pid"
   done
-  CHILD_PIDS=()
 }
 
 stop_parcels() {
@@ -159,6 +199,9 @@ stop_parcels() {
   done
   PARCEL_HTTP_PID=
   PARCEL_HTTPS_PID=
+  pkill -f "parcel serve --target default --host 0.0.0.0 --port ${PARCEL_PORT}" 2>/dev/null || true
+  pkill -f "parcel serve --target default --host 0.0.0.0 --port ${PARCEL_HTTPS_PORT}" 2>/dev/null || true
+  # Older sessions started without --target default.
   pkill -f "parcel serve --host 0.0.0.0 --port ${PARCEL_PORT}" 2>/dev/null || true
   pkill -f "parcel serve --host 0.0.0.0 --port ${PARCEL_HTTPS_PORT}" 2>/dev/null || true
 }
@@ -196,11 +239,28 @@ ensure_adb_reverse() {
 }
 
 cleanup() {
+  if [ "$CLEANING" -eq 1 ]; then
+    return 0
+  fi
+  CLEANING=1
+  trap - EXIT INT TERM
   stop_children
   stop_parcels
   clear_adb_reverse
 }
 trap cleanup EXIT INT TERM
+
+# Cap live-reload blocks on this terminal; stop the session if Parcel dies first.
+watch_parcels() {
+  (
+    while kill -0 "$PARCEL_HTTPS_PID" 2>/dev/null && kill -0 "$PARCEL_HTTP_PID" 2>/dev/null; do
+      sleep 0.4
+    done
+    echo "Parcel exited — stopping." >&2
+    kill -TERM "$$" 2>/dev/null || true
+  ) &
+  PARCEL_WATCH_PID=$!
+}
 
 start_parcel() {
   # args: scheme(http|https) port hmr_host → sets PARCEL_HTTP_PID or PARCEL_HTTPS_PID
@@ -215,7 +275,7 @@ start_parcel() {
   # Parcel takes one comma-separated --watch-ignore value (space-separated becomes entries!).
   # Restart Parcel after real dep/script changes.
   local -a args=(
-    serve --host 0.0.0.0 --port "$port"
+    serve --target default --host 0.0.0.0 --port "$port"
     --hmr-host "$hmr_host" --hmr-port "$port"
     --cache-dir "$cache_dir"
     --watch-ignore package.json,pnpm-lock.yaml
@@ -283,27 +343,44 @@ launch_cap_android() {
       echo "CAP_DEV_HOST=${CAP_LR_HOST} — skipping adb reverse (LAN HMR; mic needs https or 127.0.0.1)."
     fi
     echo "Starting android (Cap live-reload → http://${CAP_LR_HOST}:${PARCEL_PORT})..."
+    # Foreground so the device picker / Ctrl+C own the TTY. Parcel stays in the background.
     pnpm exec cap "${cap_args[@]}" \
       --live-reload \
       --host "$CAP_LR_HOST" \
-      --port "$PARCEL_PORT" &
+      --port "$PARCEL_PORT"
   else
     echo "Starting android (Cap bundled dist, HMR off)..."
-    pnpm exec cap "${cap_args[@]}" &
+    pnpm exec cap "${cap_args[@]}"
   fi
-  CHILD_PIDS+=("$!")
 }
 
 if [ "$DO_ANDROID" -eq 1 ]; then
   require_java
   ensure_android_sdk
   require_adb
+  if [ -n "$AVD_NAME" ]; then
+    GROOVES_AVD="$AVD_NAME"
+  fi
   DEVICES=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}')
-  AVDS=$("${ANDROID_HOME}/emulator/emulator" -list-avds 2>/dev/null || true)
-  if [ -z "$DEVICES" ] && [ -z "$AVDS" ] && [ "$DO_WIFI" -eq 0 ]; then
+  USB_OR_WIFI_DEVICES=$(echo "$DEVICES" | awk 'NF && $1 !~ /^emulator-/ {print}')
+  if [ "$DO_WIFI" -eq 1 ] && [ "$DO_EMULATOR" -eq 1 ]; then
+    echo "--wifi and --emulator cannot be used together." >&2
+    exit 1
+  fi
+  if [ "$DO_WIFI" -eq 0 ] && [ -z "${ANDROID_SERIAL:-}" ] && { [ "$DO_EMULATOR" -eq 1 ] || [ -z "$USB_OR_WIFI_DEVICES" ]; }; then
+    if [ "$DO_EMULATOR" -eq 1 ]; then
+      echo "Using AVD ${GROOVES_AVD}."
+    else
+      echo "No USB/WiFi device — using AVD ${GROOVES_AVD}."
+    fi
+    ensure_grooves_emulator
+    DEVICES=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1}')
+  fi
+  if [ -z "$DEVICES" ] && [ "$DO_WIFI" -eq 0 ]; then
     echo "No Android device or emulator found." >&2
-    echo "  Device:   enable USB debugging and check: adb devices" >&2
-    echo "  Or WiFi:  $0 --android --wifi [<phone-ip>]" >&2
+    echo "  Device:    enable USB debugging and check: adb devices" >&2
+    echo "  Emulator:  $0 --android --emulator" >&2
+    echo "  Or WiFi:   $0 --android --wifi [<phone-ip>]" >&2
     echo "Packaged APK (no live-reload):" >&2
     echo "  ./bin/build.sh --android && ./bin/deploy.sh --android" >&2
     exit 1
@@ -355,9 +432,24 @@ if ! wait_for_url "http://127.0.0.1:${PARCEL_PORT}/" "$PARCEL_HTTP_PID"; then
   exit 1
 fi
 
+echo "Parcel ready (https pid ${PARCEL_HTTPS_PID}, http pid ${PARCEL_HTTP_PID}). Ctrl+C stops all."
+
 if [ "$DO_ANDROID" -eq 1 ]; then
+  watch_parcels
+  set +e
   launch_cap_android
+  cap_status=$?
+  set -e
+  stop_pid "${PARCEL_WATCH_PID:-}"
+  PARCEL_WATCH_PID=
+  if [ "$DO_HMR" -eq 1 ]; then
+    # Live-reload Cap stays up until Ctrl+C (or deploy failure).
+    exit "$cap_status"
+  fi
+  if [ "$cap_status" -ne 0 ]; then
+    exit "$cap_status"
+  fi
+  echo "Cap launched. Parcel still serving. Ctrl+C stops all."
 fi
 
-echo "Parcel ready (https pid ${PARCEL_HTTPS_PID}, http pid ${PARCEL_HTTP_PID}). Ctrl+C stops all."
 wait "$PARCEL_HTTPS_PID" "$PARCEL_HTTP_PID"

@@ -6,7 +6,6 @@ import {
   ensureNodes,
   applyRouting,
   getLoopSlotInput,
-  syncPartLoopsMixer,
   getRecordLatencyCompensation,
   scheduleBeatClicks,
   stopBarClicks,
@@ -659,10 +658,17 @@ export const start = ({ state$ }) => {
 
   subs.push(
     state$
-      .pipe(distinctUntilChanged((a, b) => a.tracks === b.tracks && a.routing === b.routing))
+      .pipe(
+        distinctUntilChanged((a, b) => {
+          const rowsA = getDrumsTrack(a)?.rows?.length ?? 0;
+          const rowsB = getDrumsTrack(b)?.rows?.length ?? 0;
+          const slotsA = getLoopsTrack(a)?.loop?.slots?.length ?? 0;
+          const slotsB = getLoopsTrack(b)?.loop?.slots?.length ?? 0;
+          return a.routing === b.routing && rowsA === rowsB && slotsA === slotsB;
+        }),
+      )
       .subscribe((state) => {
         const loopsTrack = getLoopsTrack(state);
-        syncPartLoopsMixer(loopsTrack?.channel);
         applyRouting(
           routingMatchingTracks(state),
           rowParamsMap(state),

@@ -164,16 +164,21 @@
         // Vel → fill alpha only (rim stays solid). Ratchet → stripes. Reverse → 0→1 fade.
         &.active {
           --step-vel-pct: calc((0.4 + 0.6 * var(--step-vel)) * 100%);
-          --step-fill: color-mix(
-            in srgb,
-            var(--app-btn-primary-bg) var(--step-vel-pct),
-            transparent
-          );
+          --step-fill: var(--app-btn-primary-bg);
           color: var(--app-btn-primary-text);
           background-color: var(--step-fill);
           background-image: none;
           // btn-toggle.active clears the border — keep secondary rim in all states.
           border: 1px solid var(--app-btn-secondary-border);
+
+          @supports (color: color-mix(in srgb, white 50%, black)) {
+            --step-fill: color-mix(
+              in srgb,
+              var(--app-btn-primary-bg) var(--step-vel-pct),
+              transparent
+            );
+            background-color: var(--step-fill);
+          }
         }
 
         &.active.ratchet {

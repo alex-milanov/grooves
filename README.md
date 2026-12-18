@@ -35,12 +35,16 @@ Thin Cap 6 shell — see [`planning/2026-12-05-01-android-cap-shell.md`](plannin
 
 ```bash
 ./bin/init.sh --android              # once: deps + cap add + patch shell (native/android/)
+./bin/init.sh --avd                  # once: API 30 AVD alcatel-6025d (720×1600, 3 GB, 4 cores)
 ./bin/start.sh --android             # HTTPS :37852 + HTTP :37853 + Cap live-reload
+./bin/start.sh --android --emulator  # boot the AVD if needed, then Cap (no phone required)
 ./bin/start.sh --android --wifi      # same + adb over WiFi (unplug USB for audio I/O)
 ./bin/start.sh --android --no-hmr    # same Parcels; Cap uses bundled dist
 ./bin/build.sh --android && ./bin/deploy.sh --android   # packaged APK
 ./bin/tag-push.sh                        # after version bump: tag v* + push → CI APK release
 ```
+
+With no USB/WiFi phone attached, `./bin/start.sh --android` creates/boots `alcatel-6025d` and pins `ANDROID_SERIAL` so Cap does not ask for a target. `--emulator` forces that AVD even if a phone is plugged in. The AVD uses the Android 11 Google APIs image (stock WebView 83).
 
 `/android` is local (gitignored); custom Java/theme live in [`native/android/`](native/android/) and are applied by init/build/start. CI runs `./bin/init.sh --android` then `./bin/build.sh --android` ([`.github/workflows/native.yml`](.github/workflows/native.yml)); APK attaches on `v*` tags.
 

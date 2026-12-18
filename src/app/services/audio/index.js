@@ -4,6 +4,7 @@ export {
   ensureNodes,
   syncRowMixer,
   syncLoopSlotMixer,
+  syncMixerParams,
   applyRouting,
   getRowInput,
   getLoopSlotInput,
