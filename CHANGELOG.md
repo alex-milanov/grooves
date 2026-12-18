@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-18
+
+### Fixed
+
+- Android APKs stamp `package.json` `versionName` / rising `versionCode` and sign with the shared sideload key so CI and local builds can upgrade in place
+
 ## [0.16.0] - 2026-12-18
 
 ### Added

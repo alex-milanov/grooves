@@ -460,8 +460,113 @@ patch_android_manifest() {
   ensure_android_record_audio
 }
 
+# Stamp package.json version into the gitignored Cap android/ tree.
+# versionCode must rise on every release so phones accept upgrades.
+ensure_android_version() {
+  local gradle="android/app/build.gradle"
+  if [ ! -f "$gradle" ]; then
+    return 0
+  fi
+  python3 - "$gradle" <<'PY'
+import json, re, sys
+path = sys.argv[1]
+version = json.load(open("package.json", encoding="utf-8"))["version"]
+m = re.match(r"^(\d+)\.(\d+)\.(\d+)", version)
+if not m:
+    sys.exit(f"Invalid package.json version for Android: {version}")
+major, minor, patch = (int(x) for x in m.groups())
+if minor > 999 or patch > 999:
+    sys.exit(f"Android versionCode scheme cannot encode {version}")
+# 0.16.0 → 16000. Stays above legacy local Capacitor versionCode 7.
+code = major * 1_000_000 + minor * 1_000 + patch
+text = open(path, encoding="utf-8").read()
+new, n_code = re.subn(r"versionCode\s+\d+", f"versionCode {code}", text, count=1)
+new, n_name = re.subn(r'versionName\s+"[^"]*"', f'versionName "{version}"', new, count=1)
+if n_code != 1 or n_name != 1:
+    sys.exit(f"Could not patch versionCode/versionName in {path}")
+if new != text:
+    open(path, "w", encoding="utf-8").write(new)
+    print(f"Android version {version} (versionCode {code})")
+PY
+}
+
+# Sign debug + release with the committed sideload key so CI and local APKs upgrade each other.
+ensure_android_signing() {
+  local gradle="android/app/build.gradle"
+  local props="native/android/sideload-keystore.properties"
+  local store="native/android/grooves-sideload.jks"
+  if [ ! -f "$gradle" ]; then
+    return 0
+  fi
+  if [ ! -f "$props" ] || [ ! -f "$store" ]; then
+    echo "Missing sideload signing files under native/android/" >&2
+    exit 1
+  fi
+  python3 - "$gradle" <<'PY'
+import re, sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+signing = '''
+    signingConfigs {
+        sideload {
+            def props = new Properties()
+            def propsFile = rootProject.file("../native/android/sideload-keystore.properties")
+            if (!propsFile.exists()) {
+                throw new GradleException("Missing native/android/sideload-keystore.properties")
+            }
+            propsFile.withInputStream { props.load(it) }
+            storeFile rootProject.file("../native/android/" + props["storeFile"])
+            storePassword props["storePassword"]
+            keyAlias props["keyAlias"]
+            keyPassword props["keyPassword"]
+        }
+    }
+'''
+if "signingConfigs" not in text:
+    new, n = re.subn(r"(android\s*\{)", r"\1" + signing, text, count=1)
+    if n != 1:
+        sys.exit(f"Could not insert signingConfigs in {path}")
+    text = new
+
+def ensure_signing_line(src, build_type):
+    pattern = rf"({build_type}\s*\{{)"
+    m = re.search(pattern, src)
+    if not m:
+        # Insert a debug/release block before the closing of buildTypes if missing.
+        bt = re.search(r"buildTypes\s*\{", src)
+        if not bt:
+            sys.exit(f"No buildTypes block in {path}")
+        insert = f"\n        {build_type} {{\n            signingConfig signingConfigs.sideload\n        }}"
+        # Place after "buildTypes {"
+        idx = bt.end()
+        return src[:idx] + insert + src[idx:]
+    start = m.end()
+    # Find matching close of this build type block.
+    depth = 1
+    i = start
+    while i < len(src) and depth:
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+        i += 1
+    block = src[m.start():i]
+    if "signingConfig signingConfigs.sideload" in block:
+        return src
+    patched = block[:-1] + "            signingConfig signingConfigs.sideload\n        }"
+    return src[:m.start()] + patched + src[i:]
+
+text = ensure_signing_line(text, "debug")
+text = ensure_signing_line(text, "release")
+open(path, "w", encoding="utf-8").write(text)
+print("Android signingConfig: sideload")
+PY
+}
+
 # Manifest + KeepInWebView / theme overlays (idempotent; safe after cap add/sync).
 patch_android() {
   patch_android_manifest
   ensure_android_native_overlay
+  ensure_android_version
+  ensure_android_signing
 }
