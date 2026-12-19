@@ -10,6 +10,7 @@ import { serializeTheme } from './util/theme';
 import { frame } from './util/time';
 import { rememberHmrUrlFromLocation } from './util/load-mode';
 import startCssCompat from './util/css-compat';
+import { startFileDropGuard, stopFileDropGuard } from './util/file-drop';
 // services
 import viewport from './services/viewport';
 import library from './services/library';
@@ -44,7 +45,8 @@ mediaSession.start({ state$ });
 wakeLock.start({ state$ });
 midi.start({ state$ });
 audioGate.start();
-devices.start({state$});
+devices.start({ state$ });
+startFileDropGuard();
 
 // Cap: remember Parcel origin while on HMR so static→dev can return
 rememberHmrUrlFromLocation();
@@ -78,6 +80,7 @@ if (module.hot) {
     midi.stop();
     audioGate.stop();
     devices.stop();
+    stopFileDropGuard();
     patchSubscription.unsubscribe();
     // vnode$ is a shared Observable (frame$), not a Subject — unsubscribing the
     // patch stream drops the refCount and stops RAF; do not call .complete().

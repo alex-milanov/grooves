@@ -28,6 +28,8 @@ import {
   setRowCount,
 } from '../../../state/sequencer';
 import dropdown, { caret } from '../../components/dropdown';
+import { fileDropOn, isDropHover } from '../../../util/file-drop';
+import { dropFilesOnDrumRow } from '../../../util/drop-assign';
 
 const list = (length) => new Array(length).fill(0);
 
@@ -224,6 +226,10 @@ export default (state, { rows, bar, stepsPerBar: perBar, playhead, onRowClick, o
       return div('.row-stack', [
         div(
           '.row',
+          {
+            class: { 'drop-hover': isDropHover(`drum-row-${row}`) },
+            on: fileDropOn(`drum-row-${row}`, (files) => dropFilesOnDrumRow(row, files)),
+          },
           [].concat(
             div('.row-select-wrap', [
               button(
@@ -295,23 +301,31 @@ export default (state, { rows, bar, stepsPerBar: perBar, playhead, onRowClick, o
         stepDetailsStrip(state, bar, row),
       ]);
     }),
-    div('.row.ghost-add', [
-      button(
-        {
-          props: {
-            type: 'button',
-            title: 'Add row',
-            'aria-label': 'Add sequencer row',
-          },
-          on: {
-            click: () => {
-              dispatch(clearDeleteArmedRow);
-              addRow();
+    div(
+      '.row.ghost-add',
+      {
+        class: { 'drop-hover': isDropHover('drum-ghost') },
+        props: { title: 'Add row · Drop audio to add and assign' },
+        on: fileDropOn('drum-ghost', (files) => dropFilesOnDrumRow(0, files, { ghost: true })),
+      },
+      [
+        button(
+          {
+            props: {
+              type: 'button',
+              title: 'Add row',
+              'aria-label': 'Add sequencer row',
+            },
+            on: {
+              click: () => {
+                dispatch(clearDeleteArmedRow);
+                addRow();
+              },
             },
           },
-        },
-        '+',
-      ),
-    ]),
+          '+',
+        ),
+      ],
+    ),
   ]);
 };

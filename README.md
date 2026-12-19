@@ -8,6 +8,7 @@ A browser-based drum sequencer prototype built on the iBlokz stack (Snabbdom, Rx
 
 - Step sequencer with configurable tracks, BPM, time signature, and resolution
 - Sample library panel for browsing kits and assigning samples to tracks
+- Drop audio files from the desktop onto sequencer rows or loop slots (including the ghost add targets)
 - Track settings panel with per-track volume, mute, and a themed WaveSurfer waveform preview
 - Waveform playback cursor synced to sequencer hits
 - Theme families (pixel, terminal, studio, crm) with light/dark modes
@@ -46,7 +47,7 @@ Thin Cap 6 shell — see [`planning/2026-12-05-01-android-cap-shell.md`](plannin
 
 With no USB/WiFi phone attached, `./bin/start.sh --android` creates/boots `alcatel-6025d` and pins `ANDROID_SERIAL` so Cap does not ask for a target. `--emulator` forces that AVD even if a phone is plugged in. The AVD uses the Android 11 Google APIs image (stock WebView 83).
 
-`/android` is local (gitignored); custom Java/theme live in [`native/android/`](native/android/) and are applied by init/build/start. CI runs `./bin/init.sh --android` then `./bin/build.sh --android` ([`.github/workflows/native.yml`](.github/workflows/native.yml)); APK attaches on `v*` tags. Builds stamp `versionName` from `package.json` and a rising `versionCode` (`major*1000000 + minor*1000 + patch`), and sign with [`native/android/grooves-sideload.jks`](native/android/grooves-sideload.jks) so later APKs can upgrade earlier ones. Installs signed with a machine debug key need one uninstall before the first sideload-signed build.
+`/android` is local (gitignored); custom Java/theme live in [`native/android/`](native/android/) and are applied by init/build/start. CI runs `./bin/init.sh --android` then `./bin/build.sh --android` ([`.github/workflows/native.yml`](.github/workflows/native.yml)); APK attaches on `v*` tags, and the matching `CHANGELOG.md` section becomes the GitHub release description. Builds stamp `versionName` from `package.json` and a rising `versionCode` (`major*1000000 + minor*1000 + patch`), and sign with [`native/android/grooves-sideload.jks`](native/android/grooves-sideload.jks) so later APKs can upgrade earlier ones. Installs signed with a machine debug key need one uninstall before the first sideload-signed build.
 
 Cap HMR (`./bin/start.sh --android`) uses **`adb reverse`** so the WebView loads `http://127.0.0.1:37853` (secure context → mic; IPv4 literal avoids `localhost`→`::1` flaking against reverse). Set `CAP_DEV_HOST=<lan-ip>` only if you need LAN HMR instead (mic won’t work on plain `http://` LAN IPs).
 

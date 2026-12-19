@@ -45,6 +45,15 @@ export const fitLibraryLoopToSlot = (
   };
 };
 
+/**
+ * Fit a dropped/imported file: quantize to whole bars at the *session* BPM
+ * (same idea as a recorded take). Library loops keep the 120 BPM assumption.
+ */
+export const fitImportedLoopToSlot = (audioCtx, buffer, transport) => {
+  const bpm = transport?.bpm ?? DEFAULT_LOOP_SOURCE_BPM;
+  return fitLibraryLoopToSlot(audioCtx, buffer, transport, bpm);
+};
+
 export const slotSourceBpm = (slot, layerIndex = 0) =>
   slot?.sourceBpms?.[layerIndex] ?? slot?.sourceBpm ?? DEFAULT_LOOP_SOURCE_BPM;
 

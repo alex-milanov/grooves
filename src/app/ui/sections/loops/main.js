@@ -36,6 +36,8 @@ import {
 } from '../../../state/settings';
 import dropdown, { caret } from '../../components/dropdown';
 import inputLevel from '../../components/input-level';
+import { fileDropOn, isDropHover } from '../../../util/file-drop';
+import { dropFilesOnLoopSlot } from '../../../util/drop-assign';
 
 let slotClickTimer = null;
 
@@ -97,7 +99,13 @@ const slotStrip = (state, index) => {
   const hasContent = slotHasContent(slot);
   const slotLabel = slot?.sample || `Slot ${index + 1}`;
 
-  return div(`.loop-slot[data-slot="${index}"]`, [
+  return div(
+    `.loop-slot[data-slot="${index}"]`,
+    {
+      class: { 'drop-hover': isDropHover(`loop-slot-${index}`) },
+      on: fileDropOn(`loop-slot-${index}`, (files) => dropFilesOnLoopSlot(index, files)),
+    },
+    [
     div('.loop-slot-select-wrap', [
       button(
         '.loop-slot-select',
@@ -217,7 +225,8 @@ const slotStrip = (state, index) => {
       },
       [i('.fa.fa-stop')],
     ),
-  ]);
+    ],
+  );
 };
 
 const inputLabel = (devices, inputId) => {
@@ -361,7 +370,16 @@ export default (state) => {
     div('.loop-slots', [
       ...Array.from({ length: loopsSlotCount(state) }, (_, i) => slotStrip(state, i)),
       loopsSlotCount(state) < LOOPS_SLOT_MAX
-        ? div('.loop-slot.ghost-add', [
+        ? div(
+            '.loop-slot.ghost-add',
+            {
+              class: { 'drop-hover': isDropHover('loop-ghost') },
+              props: { title: 'Add slot · Drop audio to add and assign' },
+              on: fileDropOn('loop-ghost', (files) =>
+                dropFilesOnLoopSlot(0, files, { ghost: true }),
+              ),
+            },
+            [
             button(
               '.loop-slot-select.loop-slot-add',
               {
@@ -382,7 +400,8 @@ export default (state) => {
               },
               '+',
             ),
-          ])
+            ],
+          )
         : null,
     ]),
   ]);

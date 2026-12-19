@@ -1,5 +1,30 @@
 export const SAMPLES_SECTION = 'samples';
 export const LOOPS_SECTION = 'loops';
+export const IMPORTED_KIT = 'imported';
+
+/**
+ * Ensure `imported` kit lists `sampleName` under the given library section.
+ * @param {object} library
+ * @param {string} section `samples` | `loops`
+ * @param {string} sampleName
+ */
+export const ensureImportedInLibrary = (library, section, sampleName) => {
+  const sec = section === LOOPS_SECTION ? LOOPS_SECTION : SAMPLES_SECTION;
+  const kits = library?.kits ?? {};
+  const sectionTree = { ...(kits[sec] ?? {}) };
+  const list = [...(sectionTree[IMPORTED_KIT] ?? [])];
+  const nextList = sampleName && !list.includes(sampleName) ? [...list, sampleName] : list;
+  return {
+    ...library,
+    kits: {
+      ...kits,
+      [sec]: {
+        ...sectionTree,
+        [IMPORTED_KIT]: nextList,
+      },
+    },
+  };
+};
 
 export const samplesFromMetadata = (meta) =>
   Object.values(meta.pads ?? {}).flatMap((row) => Object.values(row).map((pad) => pad.name));

@@ -31,6 +31,11 @@
       flex-wrap: nowrap;
       gap: var(--seq-step-gap);
 
+      &.drop-hover {
+        outline: 2px dashed var(--app-btn-primary-bg);
+        outline-offset: 2px;
+      }
+
       // Wrapper = same footprint as the select; chrome + hit target live on the button.
       .row-select-wrap {
         position: relative;
@@ -262,6 +267,11 @@
             color: var(--app-text);
             transform: none;
           }
+        }
+
+        &.drop-hover > button {
+          opacity: 0.7;
+          color: var(--app-text);
         }
       }
     }

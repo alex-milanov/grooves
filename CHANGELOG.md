@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-19
+
+### Added
+
+- Native CI publishes the matching `CHANGELOG.md` section as the GitHub release description
+- Drop audio files onto sequencer rows, loop slots, and the ghost add targets; files land in the session cache under an `imported` kit
+
 ## [0.16.1] - 2026-12-18
 
 ### Fixed
