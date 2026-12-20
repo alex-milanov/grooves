@@ -1,6 +1,8 @@
 package org.iblokz.grooves;
 
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.CapConfig;
@@ -35,5 +37,19 @@ public class MainActivity extends BridgeActivity {
         }
 
         super.onCreate(savedInstanceState);
+        setNormalAudioMode();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        setNormalAudioMode();
+    }
+
+    private void setNormalAudioMode() {
+        AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            audio.setMode(AudioManager.MODE_NORMAL);
+        }
     }
 }

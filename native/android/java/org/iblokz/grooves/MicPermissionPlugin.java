@@ -1,6 +1,8 @@
 package org.iblokz.grooves;
 
 import android.Manifest;
+import android.content.Context;
+import android.media.AudioManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -46,6 +48,16 @@ public class MicPermissionPlugin extends Plugin {
     @PermissionCallback
     private void onMicResult(PluginCall call) {
         resolveGranted(call);
+    }
+
+    /** Keep media playback on the normal route; WebView getUserMedia can stick in communication mode. */
+    @PluginMethod
+    public void setNormalMode(PluginCall call) {
+        AudioManager audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            audio.setMode(AudioManager.MODE_NORMAL);
+        }
+        call.resolve();
     }
 
     private void resolveGranted(PluginCall call) {

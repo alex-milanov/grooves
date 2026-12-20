@@ -1,8 +1,8 @@
 /**
  * Cap Android: request runtime RECORD_AUDIO (manifest is not enough).
- * After grant, a short getUserMedia unlocks WebView device labels — Cap's
- * WebChromeClient also needs MODIFY_AUDIO_SETTINGS in the manifest or that
- * step throws NotAllowedError even when RECORD_AUDIO is granted.
+ * Device labels stay empty until a real getUserMedia; do not probe with
+ * `{ audio: true }` at boot — Chromium defaults enable call processing and
+ * can leave the phone in MODE_IN_COMMUNICATION, which breaks USB headset playback.
  */
 
 import { isCapacitorNative } from './capacitor-env';
@@ -11,7 +11,16 @@ const micPlugin = () => window.Capacitor?.Plugins?.MicPermission;
 
 /** @type {boolean|null} null = unknown / not Cap */
 let grantedCache = null;
-let labelsUnlocked = false;
+
+/** Restore media playback routing after permission prompts or capture. */
+export const restoreNormalAudioMode = async () => {
+  if (!isCapacitorNative()) return;
+  try {
+    await micPlugin()?.setNormalMode?.();
+  } catch (err) {
+    console.warn('[mic-permission] setNormalMode failed', err);
+  }
+};
 
 /**
  * @returns {Promise<boolean>} true if mic may be used (or not on Cap)
@@ -19,7 +28,7 @@ let labelsUnlocked = false;
 export const ensureMicPermission = async () => {
   if (!isCapacitorNative()) return true;
 
-  if (grantedCache === true && labelsUnlocked) return true;
+  if (grantedCache === true) return true;
 
   const plugin = micPlugin();
   if (!plugin?.request) {
@@ -28,30 +37,13 @@ export const ensureMicPermission = async () => {
   }
 
   try {
-    if (grantedCache !== true) {
-      const { granted } = await plugin.request();
-      grantedCache = !!granted;
-      if (!granted) {
-        console.warn('[mic-permission] native RECORD_AUDIO not granted');
-        return false;
-      }
+    const { granted } = await plugin.request();
+    grantedCache = !!granted;
+    if (!granted) {
+      console.warn('[mic-permission] native RECORD_AUDIO not granted');
+      return false;
     }
-
-    // Native grant alone often leaves MediaDeviceInfo.label empty until gUM.
-    // Cap BridgeWebChromeClient must grant AUDIO_CAPTURE here.
-    if (!labelsUnlocked && navigator.mediaDevices?.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        stream.getTracks().forEach((t) => t.stop());
-        labelsUnlocked = true;
-      } catch (gumErr) {
-        console.warn(
-          '[mic-permission] getUserMedia denied after native grant — check MODIFY_AUDIO_SETTINGS in manifest',
-          gumErr,
-        );
-        return false;
-      }
-    }
+    await restoreNormalAudioMode();
     return true;
   } catch (err) {
     console.warn('[mic-permission] request failed', err);

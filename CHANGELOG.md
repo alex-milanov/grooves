@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-20
+
+### Fixed
+
+- Android starts in `MODE_NORMAL` and opens the mic only on the Loops workspace, so USB headset playback is not stolen by communication-mode routing
+
 ## [0.17.0] - 2026-12-19
 
 ### Added

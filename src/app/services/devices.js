@@ -8,7 +8,7 @@
 
 import { distinctUntilChanged, switchMap, interval, from } from 'rxjs';
 import { dispatch } from 'iblokz-state';
-import { ensureMicPermission } from '../util/mic-permission';
+import { restoreNormalAudioMode } from '../util/mic-permission';
 import { isCapacitorNative } from '../util/capacitor-env';
 
 /** @type {MediaDeviceInfo} */
@@ -61,7 +61,8 @@ export const start = ({ state$ }) => {
   const sync = () => getDevices().then((devices) => dispatch(refreshDevices(devices)));
 
   const boot = async () => {
-    if (isCapacitorNative()) await ensureMicPermission();
+    // Enumerate without opening the mic so startup stays in MODE_NORMAL.
+    if (isCapacitorNative()) await restoreNormalAudioMode();
     await sync();
   };
   boot();

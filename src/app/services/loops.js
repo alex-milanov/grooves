@@ -51,6 +51,7 @@ import { dbToLinear } from '../util/gain';
 import { INPUT_GAIN_DB_DEFAULT } from '../state/settings';
 import { setTransportStartTime } from '../state/transport';
 import { WORKSPACE_LOOPS } from '../state/ui';
+import { restoreNormalAudioMode } from '../util/mic-permission';
 
 /** @type {Map<number, AudioBufferSourceNode[]>} */
 const slotSources = new Map();
@@ -118,6 +119,16 @@ const connectInput = async (
     inputChannelsMode = null;
     throw err;
   }
+};
+
+const releaseInput = () => {
+  detachInputMonitor();
+  inputStream?.getTracks().forEach((t) => t.stop());
+  inputStream = null;
+  inputDeviceId = null;
+  inputProcessMic = null;
+  inputChannelsMode = null;
+  restoreNormalAudioMode().catch(() => {});
 };
 
 const startLayer = (
@@ -608,7 +619,6 @@ export const start = ({ state$ }) => {
     const { deviceId, processMic, channels } = inputOpts();
     return connectInput(deviceId, processMic, channels);
   };
-  reconnectInput().catch(() => {});
 
   if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
     navigator.mediaDevices.addEventListener('devicechange', syncInputDevices);
@@ -623,10 +633,14 @@ export const start = ({ state$ }) => {
       .subscribe((workspace) => {
         if (workspace === WORKSPACE_LOOPS) {
           reconnectInput().catch(() => {});
+          return;
         }
+        // Keep boot/playback in MODE_NORMAL; open the mic only on Loops.
+        if (inputStream) releaseInput();
       }),
   );
 
+  let skipFirstInputOpts = true;
   subs.push(
     state$
       .pipe(
@@ -640,7 +654,12 @@ export const start = ({ state$ }) => {
           );
         }),
       )
-      .subscribe(() => {
+      .subscribe((state) => {
+        if (skipFirstInputOpts) {
+          skipFirstInputOpts = false;
+          return;
+        }
+        if (!inputStream && state.ui?.activeWorkspace !== WORKSPACE_LOOPS) return;
         reconnectInput().catch(() => {});
       }),
   );
@@ -797,12 +816,7 @@ export const start = ({ state$ }) => {
 
   onStop = () => {
     stopAllSlots();
-    detachInputMonitor();
-    inputStream?.getTracks().forEach((t) => t.stop());
-    inputStream = null;
-    inputDeviceId = null;
-    inputProcessMic = null;
-    inputChannelsMode = null;
+    releaseInput();
     state$Ref = null;
     if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
       navigator.mediaDevices.removeEventListener('devicechange', syncInputDevices);
