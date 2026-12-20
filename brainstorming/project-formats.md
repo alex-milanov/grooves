@@ -180,6 +180,8 @@ Header Save → **DAWproject** enabled. Builder: `util/project/dawproject.js`.
 
 Later — pitched / piano-roll tracks. Lower priority than MIDI + DAWproject session export.
 
+GM program + notes can travel in MIDI / MusicXML / DAWproject. The SoundFont itself stays a local playback asset. See [`soundfonts.md`](soundfonts.md).
+
 ---
 
 ## Compatibility philosophy
@@ -188,6 +190,7 @@ Later — pitched / piano-roll tracks. Lower priority than MIDI + DAWproject ses
 2. **MIDI** — drum pattern / hardware (implemented).
 3. **DAWproject** — session-clip interchange for Bitwig et al. (MVP export implemented).
 4. **MusicXML** — later.
+5. **GM SoundFont** — local factory bank per device target; interchange carries program + notes, not the font file ([`soundfonts.md`](soundfonts.md)).
 
 ---
 

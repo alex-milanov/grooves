@@ -65,6 +65,7 @@ Exact scope stays open — the table is a brainstorm, not a commitment.
 - **Relationship to jam-station:** does Grooves eventually merge back, or stay a focused sibling?
 - **FX architecture:** iblokz-audio dependency vs minimal Web Audio nodes? → see [`audio-routing-and-fx.md`](audio-routing-and-fx.md)
 - **Interchange priority:** native JSON/ZIP first, then MIDI export or DAWproject? → see [`project-formats.md`](project-formats.md)
+- **Instrument sounds:** synth vs sampler vs GM SoundFont, shipped offline per device target? → see [`soundfonts.md`](soundfonts.md)
 
 ## Next brainstorming topics
 
@@ -72,5 +73,6 @@ Exact scope stays open — the table is a brainstorm, not a commitment.
 - [`audio-routing-and-fx.md`](audio-routing-and-fx.md) — busses, VCF, routing UI
 - [`project-formats.md`](project-formats.md) — save/load and DAW interchange
 - [`track-model.md`](track-model.md) — sample-seq vs loop vs instrument
+- [`soundfonts.md`](soundfonts.md) — GM SoundFont playback, offline per-target banks, CC0 factory sounds
 - Panel layout & responsive behavior (library left, settings right — extend?)
 - Transport UX (play/stop, tap tempo, count-in)

@@ -11,6 +11,7 @@ Implementation specs graduate to `planning/`; completed work is recorded in `sum
 - [`audio-routing-and-fx.md`](audio-routing-and-fx.md) — VCF inserts, reverb/delay busses, routing state & visualization
 - [`project-formats.md`](project-formats.md) — JSON, ZIP, DAWproject, MIDI, MusicXML interchange
 - [`track-model.md`](track-model.md) — track types, naming, session structure, MIDI mapping
+- [`soundfonts.md`](soundfonts.md) — GM identity, SpessaSynth vs WebAudioFont, offline per-target banks, CC0 factory sounds
 - [`transport.md`](transport.md) — session vs per-track transport, shared startTime, scheduling
 - [`loops.md`](loops.md) — loop track MVP (4 slots, record, quantize, virtual click)
 - [`loop-recording-capture.md`](loop-recording-capture.md) — mic DSP defaults, `processMic`, ScriptProcessor PCM, input gain/meter; AudioWorklet later
@@ -40,6 +41,7 @@ Implementation specs graduate to `planning/`; completed work is recorded in `sum
 - 🎛️ **FX & routing:** [`audio-routing-and-fx.md`](audio-routing-and-fx.md)
 - 💾 **Project formats:** [`project-formats.md`](project-formats.md)
 - 🎚️ **Track model:** [`track-model.md`](track-model.md)
+- 🎹 **SoundFonts:** [`soundfonts.md`](soundfonts.md)
 - ⏯️ **Transport:** [`transport.md`](transport.md)
 - 🔁 **Loops:** [`loops.md`](loops.md)
 - 🎙️ **Loop capture:** [`loop-recording-capture.md`](loop-recording-capture.md)

@@ -204,8 +204,8 @@ Each **row** = one sample + one grid line + one **MIDI note** inside the **group
   id: 'trk-bass',
   type: 'instrument',
   name: 'Bass',
-  source: 'synth' | 'sampler',
-  inst: { /* jam-station instrument blob */ },
+  source: 'synth' | 'sampler' | 'soundfont',
+  inst: { /* jam-station instrument blob, or GM bank/program — see soundfonts.md */ },
   clips: [
     { start: 0, duration: 4, notes: [{ pitch: 'C2', start, duration, vel }] },
   ],
@@ -301,4 +301,4 @@ Grooves: **unified session track list** (strip) + **type-specific editor** (work
 2. Add **`mixer` + sends** (ties to FX brain dump).
 3. **`project.json` v1** using new shape.
 4. Add **`loop`** type — [`planning/2026-06-24-02-loops-mvp.md`](../planning/2026-06-24-02-loops-mvp.md).
-5. Add **`instrument`** type with MIDI + MusicXML export path.
+5. Add **`instrument`** type with MIDI + MusicXML export path. GM / SoundFont playback and ship constraints: [`soundfonts.md`](soundfonts.md).

@@ -106,7 +106,7 @@ Reference apps and what Grooves might take from each. Status: **done** · **part
 |-----|---------------------|
 | **fm-synth** | Simple synth / Web Audio patterns |
 | **lissajous** | Visual/audio experiments |
-| **webaudiofont-proto** | Font-based instruments |
+| **webaudiofont-proto** | Font-based instruments — see [`soundfonts.md`](soundfonts.md); SpessaSynth + local CC0 banks preferred over the WebAudioFont catalog |
 | **musevis** | Older mobile/cordova experiments |
 
 ---
