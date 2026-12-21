@@ -9,7 +9,10 @@
     "sourceType": "module"
   },
   "globals": {
-    "module": "readonly"
+    "module": "readonly",
+    "AudioWorkletProcessor": "readonly",
+    "registerProcessor": "readonly",
+    "sampleRate": "readonly"
   },
   "plugins": ["iblokz-style"],
   "rules": {

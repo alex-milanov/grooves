@@ -14,7 +14,7 @@
       "quoteStyle": "single",
       "semicolons": "always"
     },
-    "globals": ["module"]
+    "globals": ["module", "AudioWorkletProcessor", "registerProcessor", "sampleRate"]
   },
   "css": {
     "formatter": { "enabled": false },

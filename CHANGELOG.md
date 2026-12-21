@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-21
+
+### Changed
+
+- The reverb bus is an 8-line feedback delay network in an AudioWorklet. **Sec** is the T60 in seconds, so the existing 0.1–8 knob covers rooms through halls, and **Decay** sets line damping. The 0.18 four-comb delay stayed cheap on the phone but rang short and metallic; the FDN keeps a fixed node cost as the tail grows, without rebuilding a multi-second convolver impulse
+
 ## [0.18.0] - 2026-12-21
 
 ### Fixed

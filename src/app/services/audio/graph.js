@@ -3,6 +3,7 @@ import { context, vcf as createVcf } from 'iblokz-audio';
 import { resolveEdgeGain } from '../../util/routing';
 import { getRowParams } from '../../state/drums';
 import { getSlotParams } from '../../state/loops';
+import { applyReverbBus, createReverbBus } from './reverb';
 
 export { context };
 
@@ -16,51 +17,6 @@ let wired = false;
 const removeScheduled = (entry) => {
   const i = scheduled.indexOf(entry);
   if (i !== -1) scheduled.splice(i, 1);
-};
-
-/** Comb times stay short so the reverb tail does not convolve a multi-second buffer. */
-const REVERB_COMB_TIMES = [0.0297, 0.0371, 0.0411, 0.0437];
-
-const reverbFeedback = (delayTime, seconds, decay) => {
-  const length = Math.max(0.1, seconds);
-  const fall = Math.max(0.5, decay);
-  return Math.min(0.82, 0.001 ** (delayTime / length) * (2 / (fall + 1)));
-};
-
-const applyReverbBus = (bus, prefs = {}) => {
-  const seconds = prefs.seconds ?? 3;
-  const decay = prefs.decay ?? 2;
-  if (bus.prefs?.seconds === seconds && bus.prefs?.decay === decay) return;
-  bus.combs.forEach((comb) => {
-    setGain(comb.feedback.gain, reverbFeedback(comb.delay.delayTime.value, seconds, decay));
-    setGain(comb.filter.frequency, Math.max(900, 5200 / Math.max(0.5, decay)));
-  });
-  bus.prefs = { seconds, decay, dry: 0, wet: 1 };
-};
-
-/**
- * Feedback-delay reverb. The previous convolver rebuilt a stereo impulse and
- * stalled this phone as soon as a row send opened.
- */
-const createReverbBus = (prefs = {}) => {
-  const input = context.createGain();
-  const output = context.createGain();
-  const combs = REVERB_COMB_TIMES.map((time) => {
-    const delay = context.createDelay(0.1);
-    const filter = context.createBiquadFilter();
-    const feedback = context.createGain();
-    delay.delayTime.value = time;
-    filter.type = 'lowpass';
-    input.connect(delay);
-    delay.connect(filter);
-    filter.connect(feedback);
-    feedback.connect(delay);
-    delay.connect(output);
-    return { delay, filter, feedback };
-  });
-  const bus = { input, output, combs, prefs: null };
-  applyReverbBus(bus, prefs);
-  return bus;
 };
 
 const createDelayBus = ({ time = 0.375, feedback = 0.35 } = {}) => {
