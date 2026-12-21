@@ -2,8 +2,9 @@ import { context } from './graph';
 
 /** ~21ms window @ 48kHz — steadier than 512, snappier than 2048. */
 const ANALYSER_FFT = 1024;
-/** Release per RAF (instant attack). Higher = smoother, lower = twitchier. */
+/** Release per 60 Hz frame (instant attack). Higher = smoother, lower = twitchier. */
 const PEAK_DECAY = 0.82;
+const PEAK_FRAME_MS = 1000 / 60;
 /** Display EMA — lower = smoother / less chatter. */
 const DISPLAY_SMOOTH = 0.28;
 const DISPLAY_ATTACK = 0.55;
@@ -15,6 +16,16 @@ let timeData = null;
 let peak = 0;
 let display = 0;
 let attachedStream = null;
+let lastLevelAt = 0;
+
+const levelFrames = () => {
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const frames = lastLevelAt ? Math.max(0, (now - lastLevelAt) / PEAK_FRAME_MS) : 1;
+  lastLevelAt = now;
+  return frames;
+};
+
+const frameMix = (coeff, frames) => 1 - (1 - coeff) ** frames;
 
 const teardown = () => {
   try {
@@ -39,6 +50,7 @@ const teardown = () => {
   attachedStream = null;
   peak = 0;
   display = 0;
+  lastLevelAt = 0;
 };
 
 /**
@@ -69,6 +81,7 @@ export const attachInputMonitor = (stream, gainLinear = 1) => {
     attachedStream = stream;
     peak = 0;
     display = 0;
+    lastLevelAt = 0;
   } catch (err) {
     console.warn('input monitor attach failed:', err);
     teardown();
@@ -85,13 +98,16 @@ export const detachInputMonitor = () => {
 };
 
 /**
- * Smoothed peak (0…1+) — safe to call each RAF.
+ * Smoothed peak (0…1+) — decay follows elapsed time so a slower UI clock
+ * keeps the same release as the old per-RAF meter.
  * Values above 1 mean post-trim clip risk.
  */
 export const getInputLevel = () => {
+  const frames = levelFrames();
+  const decay = PEAK_DECAY ** frames;
   if (!analyser || !timeData) {
-    peak *= PEAK_DECAY;
-    display *= PEAK_DECAY;
+    peak *= decay;
+    display *= decay;
     if (peak < 0.001) peak = 0;
     if (display < 0.001) display = 0;
     return display;
@@ -102,13 +118,11 @@ export const getInputLevel = () => {
     const v = Math.abs(timeData[i]);
     if (v > max) max = v;
   }
-  peak = Math.max(max, peak * PEAK_DECAY);
+  peak = Math.max(max, peak * decay);
   if (peak < 0.001) peak = 0;
   // Follow peaks a bit faster than release, but still eased.
-  display =
-    peak > display
-      ? display + (peak - display) * DISPLAY_ATTACK
-      : display + (peak - display) * DISPLAY_SMOOTH;
+  const mix = frameMix(peak > display ? DISPLAY_ATTACK : DISPLAY_SMOOTH, frames);
+  display += (peak - display) * mix;
   if (display < 0.001) display = 0;
   return display;
 };

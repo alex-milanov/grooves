@@ -5,7 +5,7 @@
  * Static→HMR: KeepInWebView.navigate to the stored Parcel URL (native prefs).
  */
 
-import { isCapacitorNative } from './capacitor-env';
+import { isCapacitorAndroid } from './capacitor-env';
 
 export const HMR_URL_STORAGE_KEY = 'grooves.hmrUrl';
 export const HMR_URL_QUERY_KEY = 'groovesHmr';
@@ -15,7 +15,8 @@ export const DEFAULT_HMR_PORT = 37853;
 /** Cap Android default local origin (server.androidScheme https + hostname localhost). */
 export const CAP_STATIC_URL = 'https://localhost/';
 
-export const canToggleLoadMode = () => isCapacitorNative();
+/** KeepInWebView is Android-only in this slice; iOS HMR toggle comes later. */
+export const canToggleLoadMode = () => isCapacitorAndroid();
 
 const isLoopbackHost = (hostname) =>
   hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';

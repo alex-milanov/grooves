@@ -1,10 +1,5 @@
 import { Subject } from 'rxjs';
-import {
-  context,
-  create as createAudio,
-  update as updateAudio,
-  vcf as createVcf,
-} from 'iblokz-audio';
+import { context, vcf as createVcf } from 'iblokz-audio';
 import { resolveEdgeGain } from '../../util/routing';
 import { getRowParams } from '../../state/drums';
 import { getSlotParams } from '../../state/loops';
@@ -21,6 +16,51 @@ let wired = false;
 const removeScheduled = (entry) => {
   const i = scheduled.indexOf(entry);
   if (i !== -1) scheduled.splice(i, 1);
+};
+
+/** Comb times stay short so the reverb tail does not convolve a multi-second buffer. */
+const REVERB_COMB_TIMES = [0.0297, 0.0371, 0.0411, 0.0437];
+
+const reverbFeedback = (delayTime, seconds, decay) => {
+  const length = Math.max(0.1, seconds);
+  const fall = Math.max(0.5, decay);
+  return Math.min(0.82, 0.001 ** (delayTime / length) * (2 / (fall + 1)));
+};
+
+const applyReverbBus = (bus, prefs = {}) => {
+  const seconds = prefs.seconds ?? 3;
+  const decay = prefs.decay ?? 2;
+  if (bus.prefs?.seconds === seconds && bus.prefs?.decay === decay) return;
+  bus.combs.forEach((comb) => {
+    setGain(comb.feedback.gain, reverbFeedback(comb.delay.delayTime.value, seconds, decay));
+    setGain(comb.filter.frequency, Math.max(900, 5200 / Math.max(0.5, decay)));
+  });
+  bus.prefs = { seconds, decay, dry: 0, wet: 1 };
+};
+
+/**
+ * Feedback-delay reverb. The previous convolver rebuilt a stereo impulse and
+ * stalled this phone as soon as a row send opened.
+ */
+const createReverbBus = (prefs = {}) => {
+  const input = context.createGain();
+  const output = context.createGain();
+  const combs = REVERB_COMB_TIMES.map((time) => {
+    const delay = context.createDelay(0.1);
+    const filter = context.createBiquadFilter();
+    const feedback = context.createGain();
+    delay.delayTime.value = time;
+    filter.type = 'lowpass';
+    input.connect(delay);
+    delay.connect(filter);
+    filter.connect(feedback);
+    feedback.connect(delay);
+    delay.connect(output);
+    return { delay, filter, feedback };
+  });
+  const bus = { input, output, combs, prefs: null };
+  applyReverbBus(bus, prefs);
+  return bus;
 };
 
 const createDelayBus = ({ time = 0.375, feedback = 0.35 } = {}) => {
@@ -68,14 +108,8 @@ const ensureNode = (def, mixer) => {
     }
     case 'bus': {
       if (def.bus === 'reverb') {
-        const buses = mixer?.buses?.reverb ?? {};
-        const reverb = createAudio('reverb', {
-          seconds: buses.seconds ?? 3,
-          decay: buses.decay ?? 2,
-          dry: 0,
-          wet: 1,
-        });
-        entry = { def, iblokz: reverb, input: reverb.input, output: reverb.output };
+        const reverb = createReverbBus(mixer?.buses?.reverb ?? {});
+        entry = { def, reverb, input: reverb.input, output: reverb.output };
       } else {
         const buses = mixer?.buses?.delay ?? {};
         const delay = createDelayBus(buses);
@@ -128,35 +162,70 @@ const wireEdges = (routing) => {
   wired = true;
 };
 
+const setGain = (param, value) => {
+  // AudioParam stores float32, so 0.85 reads back as 0.8500000238418579.
+  if (!param || param.value === Math.fround(value)) return;
+  param.value = value;
+};
+
 const updateEdgeGains = (routing, rowParams, drumsChannel, loopSlots) => {
   routing.edges.forEach((edge) => {
     const gain = getEdgeGain(edge.id);
     const enabled = edge.enabled !== false;
-    gain.gain.value = enabled ? resolveEdgeGain(edge, rowParams, drumsChannel, loopSlots) : 0;
+    setGain(gain.gain, enabled ? resolveEdgeGain(edge, rowParams, drumsChannel, loopSlots) : 0);
   });
 };
 
 const syncMasterVolume = (mixer) => {
   const master = nodeRegistry.get('master');
-  if (master?.output) master.output.gain.value = mixer?.master?.volume ?? 1;
+  if (master?.output) setGain(master.output.gain, mixer?.master?.volume ?? 1);
+};
+
+/** Same 0–1 → Hz curve as iblokz-audio, kept local so live writes can skip unchanged filters. */
+const cutoffToFreq = (cutoff) => {
+  const minValue = 40;
+  const maxValue = context.sampleRate / 2;
+  const octaves = Math.log(maxValue / minValue) / Math.LN2;
+  return maxValue * 2 ** (octaves * (cutoff - 1));
+};
+
+/**
+ * Write a row/slot filter only when cutoff or resonance actually changed.
+ * A volume move used to reschedule every filter, and those writes stalled phone playback.
+ */
+const syncVcf = (vcfNode, vcf) => {
+  const node = vcfNode?.iblokz;
+  const filter = node?.through;
+  if (!filter) return;
+
+  const cutoff = vcf?.cutoff ?? 1;
+  const resonance = vcf?.resonance ?? 0;
+  const prefs = node.prefs ?? {};
+  if (filter.type !== 'lowpass') filter.type = 'lowpass';
+
+  if (prefs.cutoff !== cutoff) {
+    const now = context.currentTime;
+    filter.frequency.cancelScheduledValues(now);
+    filter.frequency.setValueAtTime(cutoffToFreq(cutoff), now);
+  }
+  if (prefs.resonance !== resonance) {
+    const now = context.currentTime;
+    filter.Q.cancelScheduledValues(now);
+    filter.Q.setValueAtTime(resonance * 30, now);
+  }
+  if (prefs.cutoff !== cutoff || prefs.resonance !== resonance || prefs.type !== 'lowpass') {
+    node.prefs = { ...prefs, type: 'lowpass', cutoff, resonance };
+  }
 };
 
 const syncBusParams = (mixer) => {
   const rev = nodeRegistry.get('bus-reverb');
-  if (rev?.iblokz) {
-    const b = mixer?.buses?.reverb ?? {};
-    updateAudio(rev.iblokz, {
-      seconds: b.seconds ?? 3,
-      decay: b.decay ?? 2,
-      dry: 0,
-      wet: 1,
-    });
-  }
+  if (rev?.reverb) applyReverbBus(rev.reverb, mixer?.buses?.reverb ?? {});
   const dly = nodeRegistry.get('bus-delay');
   if (dly?.delay) {
     const b = mixer?.buses?.delay ?? {};
-    dly.delay.delayTime.value = b.time ?? 0.375;
-    dly.feedbackGain.gain.value = b.feedback ?? 0.35;
+    setGain(dly.delay.delayTime, b.time ?? 0.375);
+    setGain(dly.feedbackGain.gain, b.feedback ?? 0.35);
   }
 };
 
@@ -165,16 +234,10 @@ export const syncRowMixer = (rowParams, rows) => {
     const params = getRowParams(rowParams, row);
     const fader = nodeRegistry.get(`row-${row}-fader`) ?? nodeRegistry.get(`track-${row}-fader`);
     if (fader?.output) {
-      fader.output.gain.value = params.muted ? 0 : params.volume;
+      setGain(fader.output.gain, params.muted ? 0 : params.volume);
     }
     const vcfNode = nodeRegistry.get(`row-${row}-vcf`) ?? nodeRegistry.get(`track-${row}-vcf`);
-    if (vcfNode?.iblokz) {
-      updateAudio(vcfNode.iblokz, {
-        type: 'lowpass',
-        cutoff: params.vcf.cutoff,
-        resonance: params.vcf.resonance,
-      });
-    }
+    syncVcf(vcfNode, params.vcf);
   }
 };
 
@@ -184,16 +247,10 @@ export const syncLoopSlotMixer = (slots) => {
     const params = getSlotParams(slots[slot]);
     const fader = nodeRegistry.get(`loop-${slot}-fader`);
     if (fader?.output) {
-      fader.output.gain.value = params.muted ? 0 : params.volume;
+      setGain(fader.output.gain, params.muted ? 0 : params.volume);
     }
     const vcfNode = nodeRegistry.get(`loop-${slot}-vcf`);
-    if (vcfNode?.iblokz) {
-      updateAudio(vcfNode.iblokz, {
-        type: 'lowpass',
-        cutoff: params.vcf.cutoff,
-        resonance: params.vcf.resonance,
-      });
-    }
+    syncVcf(vcfNode, params.vcf);
   }
 };
 
@@ -201,7 +258,11 @@ const rowCountFromRouting = (routing) =>
   (routing?.nodes ?? []).filter((n) => n.kind === 'fader' && (n.row != null || n.track != null))
     .length;
 
-/** Live mixer/FX values on already-wired nodes — no reconnect. */
+/**
+ * Live mixer/FX values on already-wired nodes — no reconnect.
+ * Jam-station updates prefs only when instrument state changed; each write
+ * below also leaves a node alone when that node's value is already current.
+ */
 export const syncMixerParams = (routing, rowParams, mixer, drumsChannel, loopsTrack = null) => {
   const loopSlots = loopsTrack?.loop?.slots;
   updateEdgeGains(routing, rowParams, drumsChannel, loopSlots);
@@ -245,7 +306,7 @@ export const syncPartLoopsMixer = (mixer) => {
   const part = nodeRegistry.get('part-loops');
   if (!part?.output) return;
   const vol = mixer?.muted ? 0 : (mixer?.volume ?? 1);
-  part.output.gain.value = vol;
+  setGain(part.output.gain, vol);
 };
 
 /** Instant part-drums bus gain (1 = unity; channel volume still applies on the edge). */

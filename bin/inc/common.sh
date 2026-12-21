@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for grooves bin/ scripts (Android Cap slim port from iblokz/ide).
+# Shared helpers for grooves bin/ scripts (Cap slim port from iblokz/ide).
 # Source from a script that has set SCRIPT_DIR:
 #   source "$SCRIPT_DIR/inc/common.sh"
 
@@ -9,6 +9,215 @@ is_darwin() {
 
 is_linux() {
   [ "$(uname -s)" = "Linux" ]
+}
+
+require_darwin() {
+  local for_what="${1:-this target}"
+  if ! is_darwin; then
+    echo "${for_what} requires macOS (Darwin)." >&2
+    exit 1
+  fi
+}
+
+# Capacitor 6 iOS needs Xcode 15+. This Air is on Xcode 14.2 — see planning/2026-12-20-01-ios-cap-shell.md.
+CAP_IOS_MIN_XCODE_MAJOR=15
+CAP_IOS_MIN_XCODE_MINOR=0
+
+has_xcode() {
+  command -v xcodebuild &>/dev/null && xcodebuild -version &>/dev/null
+}
+
+xcode_version_parts() {
+  local ver major minor
+  ver=$(xcodebuild -version 2>/dev/null | head -n1 | awk '{print $2}')
+  major=${ver%%.*}
+  if [ "$ver" = "$major" ]; then
+    minor=0
+  else
+    minor=${ver#*.}
+    minor=${minor%%.*}
+  fi
+  case "$major" in
+    ''|*[!0-9]*) echo "" ;;
+    *)
+      case "$minor" in
+        ''|*[!0-9]*) minor=0 ;;
+      esac
+      echo "$major $minor"
+      ;;
+  esac
+}
+
+has_xcode_for_capacitor_ios() {
+  local parts major minor
+  parts=$(xcode_version_parts)
+  [ -n "$parts" ] || return 1
+  major=${parts%% *}
+  minor=${parts#* }
+  if [ "$major" -gt "$CAP_IOS_MIN_XCODE_MAJOR" ]; then
+    return 0
+  fi
+  if [ "$major" -eq "$CAP_IOS_MIN_XCODE_MAJOR" ] && [ "$minor" -ge "$CAP_IOS_MIN_XCODE_MINOR" ]; then
+    return 0
+  fi
+  return 1
+}
+
+has_core_simulator() {
+  [ -d /Library/Developer/PrivateFrameworks/CoreSimulator.framework ]
+}
+
+has_cocoapods() {
+  command -v pod &>/dev/null
+}
+
+hint_xcode_for_capacitor_ios() {
+  echo "  Capacitor 6 iOS requires Xcode ${CAP_IOS_MIN_XCODE_MAJOR}.${CAP_IOS_MIN_XCODE_MINOR}+ (this host: $(xcodebuild -version 2>/dev/null | head -n1 || echo unknown))." >&2
+  echo "  iOS 27 device install later needs Xcode 27.2+ on Apple silicon — planning/2026-12-20-01-ios-cap-shell.md" >&2
+}
+
+hint_cocoapods_install() {
+  echo "  Prefer MacPorts Ruby 3.x, then gem:" >&2
+  echo "    sudo port install ruby33 +yjit" >&2
+  echo "    sudo port select --set ruby ruby33" >&2
+  echo "    sudo gem install cocoapods" >&2
+  echo "  Or Homebrew:  brew install cocoapods" >&2
+}
+
+require_xcode() {
+  if ! has_xcode; then
+    echo "xcodebuild not found or Xcode is not usable." >&2
+    echo "  Install Xcode from the App Store, then: xcode-select --install" >&2
+    exit 1
+  fi
+}
+
+require_xcode_for_capacitor_ios() {
+  require_xcode
+  if ! has_xcode_for_capacitor_ios; then
+    hint_xcode_for_capacitor_ios
+    exit 1
+  fi
+}
+
+require_core_simulator() {
+  if ! has_core_simulator; then
+    echo "CoreSimulator.framework missing — Xcode first-launch packages not installed." >&2
+    echo "  sudo xcodebuild -runFirstLaunch" >&2
+    exit 1
+  fi
+}
+
+require_cocoapods() {
+  if ! has_cocoapods; then
+    echo "CocoaPods (pod) not found. Cap 6 iOS requires CocoaPods." >&2
+    hint_cocoapods_install
+    exit 1
+  fi
+}
+
+# Allow init (cap add) on older Xcode; compile/run still needs 15+.
+require_ios_init_tools() {
+  require_darwin "iOS init"
+  require_xcode
+  require_core_simulator
+  require_cocoapods
+}
+
+require_ios_build_tools() {
+  require_darwin "iOS build"
+  require_xcode_for_capacitor_ios
+  require_core_simulator
+  require_cocoapods
+}
+
+pod_install_ios() {
+  if [ -f ios/App/Podfile ]; then
+    echo "pod install..."
+    (cd ios/App && LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-en_US.UTF-8}" pod install)
+  fi
+}
+
+ios_xcode_entry() {
+  if [ -d ios/App/App.xcworkspace ]; then
+    echo "-workspace ios/App/App.xcworkspace"
+  elif [ -d ios/App/App.xcodeproj ]; then
+    echo "-project ios/App/App.xcodeproj"
+  else
+    return 1
+  fi
+}
+
+# Cap 6 iOS Info.plist: mic prompt + HTTP live-reload / local networking.
+ensure_ios_plist() {
+  local plist="ios/App/App/Info.plist"
+  if [ ! -f "$plist" ]; then
+    return 0
+  fi
+  python3 - "$plist" <<'PY'
+import sys
+import plistlib
+from pathlib import Path
+
+path = Path(sys.argv[1])
+with path.open("rb") as fh:
+    info = plistlib.load(fh)
+fmt = plistlib.FMT_BINARY if path.read_bytes()[:8] == b"bplist00" else plistlib.FMT_XML
+
+changed = False
+mic = "Grooves needs the microphone to record loops."
+if info.get("NSMicrophoneUsageDescription") != mic:
+    info["NSMicrophoneUsageDescription"] = mic
+    changed = True
+
+ats = dict(info.get("NSAppTransportSecurity") or {})
+if ats.get("NSAllowsLocalNetworking") is not True:
+    ats["NSAllowsLocalNetworking"] = True
+    changed = True
+if ats.get("NSAllowsArbitraryLoadsInWebContent") is not True:
+    ats["NSAllowsArbitraryLoadsInWebContent"] = True
+    changed = True
+info["NSAppTransportSecurity"] = ats
+
+if changed:
+    with path.open("wb") as fh:
+        plistlib.dump(info, fh, fmt=fmt, sort_keys=False)
+    print(f"Patched iOS Info.plist ({path})")
+else:
+    print(f"iOS Info.plist already patched ({path})")
+PY
+}
+
+ensure_ios_bundle_id() {
+  local pbx="ios/App/App.xcodeproj/project.pbxproj"
+  if [ ! -f "$pbx" ] || [ ! -f capacitor.config.json ]; then
+    return 0
+  fi
+  python3 - "$pbx" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+app_id = json.load(open("capacitor.config.json", encoding="utf-8"))["appId"]
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+new, n = re.subn(
+    r"PRODUCT_BUNDLE_IDENTIFIER = [^;]+;",
+    f"PRODUCT_BUNDLE_IDENTIFIER = {app_id};",
+    text,
+)
+if n < 1:
+    sys.exit(f"Could not stamp iOS bundle id {app_id} in {path}")
+if new != text:
+    path.write_text(new, encoding="utf-8")
+    print(f"iOS bundle id: {app_id}")
+else:
+    print(f"iOS bundle id already {app_id}")
+PY
+}
+
+patch_ios() {
+  ensure_ios_plist
+  ensure_ios_bundle_id
 }
 
 hint_java_install() {
@@ -435,6 +644,46 @@ PY
   ensure_android_gradle_distribution
 }
 
+cap_app_id() {
+  python3 -c 'import json; print(json.load(open("capacitor.config.json", encoding="utf-8"))["appId"])'
+}
+
+# Cap sync does not rename an existing native tree when appId changes.
+ensure_android_app_id() {
+  local gradle="android/app/build.gradle"
+  if [ ! -f "$gradle" ] || [ ! -f capacitor.config.json ]; then
+    return 0
+  fi
+  python3 - "$gradle" <<'PY'
+import json, re, shutil, sys
+from pathlib import Path
+
+app_id = json.load(open("capacitor.config.json", encoding="utf-8"))["appId"]
+gradle = Path(sys.argv[1])
+text = gradle.read_text(encoding="utf-8")
+new, n_ns = re.subn(r'namespace\s+"[^"]+"', f'namespace "{app_id}"', text, count=1)
+new, n_id = re.subn(r'applicationId\s+"[^"]+"', f'applicationId "{app_id}"', new, count=1)
+if n_ns != 1 or n_id != 1:
+    sys.exit(f"Could not stamp Android app id {app_id} in {gradle}")
+if new != text:
+    gradle.write_text(new, encoding="utf-8")
+    print(f"Android app id: {app_id}")
+else:
+    print(f"Android app id already {app_id}")
+
+java_root = Path("android/app/src/main/java")
+keep = java_root.joinpath(*app_id.split("."))
+if java_root.is_dir():
+    for path in sorted(java_root.rglob("*"), reverse=True):
+        if path == keep or keep in path.parents or path in keep.parents:
+            continue
+        if path.is_file() or path.is_symlink():
+            path.unlink()
+        elif path.is_dir():
+            shutil.rmtree(path)
+PY
+}
+
 # Canonical Cap overlays live in native/android/ (committed); android/ is gitignored.
 ensure_android_native_overlay() {
   local src="native/android"
@@ -566,6 +815,7 @@ PY
 # Manifest + KeepInWebView / theme overlays (idempotent; safe after cap add/sync).
 patch_android() {
   patch_android_manifest
+  ensure_android_app_id
   ensure_android_native_overlay
   ensure_android_version
   ensure_android_signing

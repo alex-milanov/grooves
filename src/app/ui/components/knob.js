@@ -79,7 +79,11 @@ export default ({
     };
 
     setDragging(fieldEl, true, formatValue(value));
-    hitEl.setPointerCapture(ev.pointerId);
+    try {
+      hitEl.setPointerCapture(ev.pointerId);
+    } catch (_) {
+      /* Capture needs a live pointer; the drag can still follow events on the knob. */
+    }
   };
 
   const onPointerMove = (ev) => {

@@ -17,6 +17,9 @@ importers:
       '@capacitor/core':
         specifier: ^6.0.0
         version: 6.2.4
+      '@capacitor/ios':
+        specifier: ^6.2.4
+        version: 6.2.4(@capacitor/core@6.2.4)
       '@fontsource/fira-code':
         specifier: ^5.2.7
         version: 5.2.7
@@ -198,6 +201,11 @@ packages:
 
   '@capacitor/core@6.2.4':
     resolution: {integrity: sha512-9AvlC4PE4KErHfVsYNTTQT71gVfKZVk3N4SDYme0fyFbmgL3enjzwJYZxabMuVAcXbGTCzo48SjEcRYg1ByQbw==}
+
+  '@capacitor/ios@6.2.4':
+    resolution: {integrity: sha512-aZVNpfs1UKhuDpOGt9ZB7wOU4hY2yHkKwhL8jT5TkoTznt5oX13WoyAI7ojDMb1yawtCmNUm0k40X4Y2TVUl7A==}
+    peerDependencies:
+      '@capacitor/core': ^6.2.0
 
   '@eslint-community/eslint-utils@4.9.1':
     resolution: {integrity: sha512-phrYmNiYppR7znFEdqgfWHXR6NCkZEK7hwWDHZUjit/2/U0r6XvkDl0SYnoM51Hq7FhCGdLDT6zxCCOY1hexsQ==}
@@ -1988,6 +1996,10 @@ snapshots:
   '@capacitor/core@6.2.4':
     dependencies:
       tslib: 2.8.1
+
+  '@capacitor/ios@6.2.4(@capacitor/core@6.2.4)':
+    dependencies:
+      '@capacitor/core': 6.2.4
 
   '@eslint-community/eslint-utils@4.9.1(eslint@8.57.1)':
     dependencies:

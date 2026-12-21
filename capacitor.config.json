@@ -1,5 +1,5 @@
 {
-  "appId": "org.iblokz.grooves",
+  "appId": "audio.grooves.app",
   "appName": "Grooves",
   "webDir": "dist",
   "server": {

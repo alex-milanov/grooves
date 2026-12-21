@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-21
+
+### Fixed
+
+- Live mixer updates now write only the audio nodes whose values actually changed. A volume, mute, send, cutoff, or FX tweak used to push every row and loop filter again through `iblokz-audio` `update()`, and those redundant `AudioParam` schedules stalled playback on the phone. Gain writes also skip a node when the stored float32 value already matches, including the usual `0.85` → `0.8500000238418579` readback
+- Row and loop filters keep their own cutoff/resonance prefs and reschedule frequency or Q only for the parameter that moved. A fader ride no longer cancels and rewrites every VCF on the kit
+- Reverb seconds/decay update the feedback-delay bus only when those prefs change. Delay time and feedback use the same skip-if-unchanged gain write
+- The reverb bus is a short four-comb feedback delay instead of the previous convolver. Opening a row send no longer rebuilds a multi-second stereo impulse, which froze this phone as soon as reverb came up
+- Clock-driven UI (playhead, rings, meter) paints at 1/4 of the current step instead of every animation frame. State edits still patch immediately, and the sequencer scheduler still ticks every RAF, so phone UI work drops without slowing note timing
+- Input-monitor peak decay follows elapsed time, so the slower UI clock keeps the same meter release as the old per-frame readout
+- Knob drags keep going when `setPointerCapture` throws because the pointer is already gone
+
+### Added
+
+- Capacitor 6 iOS shell: `./bin/init.sh --ios`, Simulator `build`/`deploy`, and `./bin/start.sh --ios`. `/ios` stays local; compile needs Xcode 15+. USB install onto the iOS 27 iPhone is a later slice ([planning/2026-12-20-01-ios-cap-shell.md](planning/2026-12-20-01-ios-cap-shell.md))
+- Native CI builds an unsigned iOS Simulator zip and attaches it to `v*` GitHub Releases with the Android APK
+
+### Changed
+
+- Capacitor `appId` is `audio.grooves.app` for both the Android `applicationId` and the iOS bundle id, replacing the copied `org.iblokz.grooves`. That is a new install identity: the previous package can stay on the phone until it is uninstalled
+
 ## [0.17.1] - 2026-12-20
 
 ### Fixed

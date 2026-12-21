@@ -1,4 +1,4 @@
-package org.iblokz.grooves;
+package audio.grooves.app;
 
 import android.Manifest;
 import android.content.Context;

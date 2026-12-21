@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Parcel hosts + optional Cap Android client.
+# Parcel hosts + optional Cap Android / iOS client.
 #
 # Usage:
 #   ./bin/start.sh                         # HTTPS :37852 (desktop) + HTTP :37853
@@ -7,6 +7,8 @@
 #   ./bin/start.sh --android --emulator    # boot the local AVD if needed, then Cap
 #   ./bin/start.sh --android --wifi        # same + adb over WiFi (unplug USB for audio I/O)
 #   ./bin/start.sh --android --no-hmr      # Cap against bundled dist (HMR off)
+#   ./bin/start.sh --ios                   # + Cap iOS Simulator live-reload → http://127.0.0.1:37853
+#   ./bin/start.sh --ios --no-hmr          # Cap iOS Simulator against bundled dist
 #
 # Env:
 #   PARCEL_HTTPS_PORT  desktop HTTPS (default 37852)
@@ -29,6 +31,7 @@ source "$SCRIPT_DIR/inc/adb-wifi.sh"
 source "$SCRIPT_DIR/inc/avd.sh"
 
 DO_ANDROID=0
+DO_IOS=0
 DO_HMR=1
 DO_WIFI=0
 DO_EMULATOR=0
@@ -43,15 +46,16 @@ ADB_REVERSE_PORT=
 CLEANING=0
 
 usage() {
-  echo "Usage: $0 [--android] [--emulator] [--avd NAME] [--wifi [IP]] [--hmr|--no-hmr] [--port N] [--help]"
+  echo "Usage: $0 [--android] [--ios] [--emulator] [--avd NAME] [--wifi [IP]] [--hmr|--no-hmr] [--port N] [--help]"
   echo ""
   echo "  Starts Parcel HTTPS :${PARCEL_HTTPS_PORT} (desktop) and HTTP :${PARCEL_PORT} (Cap)."
   echo ""
   echo "  --android       Cap sync + run (default: live-reload / HMR on → HTTP port)"
+  echo "  --ios           Cap sync + run iOS Simulator (live-reload → HTTP port)"
   echo "  --emulator      Boot AVD ${GROOVES_AVD} if needed (implies --android)"
   echo "  --avd NAME      Use this AVD (implies --emulator)"
   echo "  --wifi [IP]     adb over WiFi (implies --android); optional phone LAN IP"
-  echo "  --hmr           Cap live-reload (default with --android)"
+  echo "  --hmr           Cap live-reload (default with --android / --ios)"
   echo "  --no-hmr        Cap run against synced dist/ (no --live-reload)"
   echo "  --port N        Cap HTTP / HMR port (default: ${PARCEL_PORT})"
   echo ""
@@ -64,6 +68,7 @@ usage() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --android) DO_ANDROID=1; shift ;;
+    --ios) DO_IOS=1; shift ;;
     --emulator) DO_EMULATOR=1; DO_ANDROID=1; shift ;;
     --avd)
       if [ -z "${2:-}" ] || [[ "${2}" == -* ]]; then
@@ -132,6 +137,10 @@ for port in "$PARCEL_PORT" "$PARCEL_HTTPS_PORT"; do
 done
 if [ "$PARCEL_PORT" -eq "$PARCEL_HTTPS_PORT" ]; then
   echo "Cap HTTP port and desktop HTTPS port must differ (got ${PARCEL_PORT})." >&2
+  exit 1
+fi
+if [ "$DO_ANDROID" -eq 1 ] && [ "$DO_IOS" -eq 1 ]; then
+  echo "Run one Cap client at a time: --android or --ios." >&2
   exit 1
 fi
 
@@ -328,7 +337,7 @@ prep_cap_android() {
 
 launch_cap_android() {
   # Drop sticky "prefer static" so this launch follows Cap live-reload / bundled mode.
-  adb_dev shell "run-as org.iblokz.grooves rm -f shared_prefs/grooves.loadmode.xml" 2>/dev/null || true
+  adb_dev shell "run-as $(cap_app_id) rm -f shared_prefs/grooves.loadmode.xml" 2>/dev/null || true
 
   local -a cap_args=(run android)
   # USB + WiFi both listed → Cap prompts interactively; pin WiFi (or explicit) serial.
@@ -401,6 +410,43 @@ if [ "$DO_ANDROID" -eq 1 ]; then
   prep_cap_android
 fi
 
+prep_cap_ios() {
+  if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
+    echo "Missing capacitor.config.json — run: ./bin/init.sh --ios" >&2
+    exit 1
+  fi
+  if [ ! -d dist ] || [ ! -f dist/index.html ]; then
+    echo "No dist/ yet — running one-time build:cap for Cap webDir..."
+    pnpm run build:cap
+  fi
+  if [ ! -d ios ]; then
+    echo "Missing ios/ — run: ./bin/init.sh --ios" >&2
+    exit 1
+  fi
+  pnpm exec cap sync ios
+  patch_ios
+  pod_install_ios
+}
+
+launch_cap_ios() {
+  local -a cap_args=(run ios)
+  if [ "$DO_HMR" -eq 1 ]; then
+    echo "Starting ios Simulator (Cap live-reload → http://${CAP_LR_HOST}:${PARCEL_PORT})..."
+    pnpm exec cap "${cap_args[@]}" \
+      --live-reload \
+      --host "$CAP_LR_HOST" \
+      --port "$PARCEL_PORT"
+  else
+    echo "Starting ios Simulator (Cap bundled dist, HMR off)..."
+    pnpm exec cap "${cap_args[@]}"
+  fi
+}
+
+if [ "$DO_IOS" -eq 1 ]; then
+  require_ios_build_tools
+  prep_cap_ios
+fi
+
 DESKTOP_HMR_HOST="$(resolve_desktop_hmr_host || true)"
 if [ -z "$DESKTOP_HMR_HOST" ]; then
   DESKTOP_HMR_HOST=127.0.0.1
@@ -409,7 +455,7 @@ fi
 
 CAP_LR_HOST=127.0.0.1
 CAP_HTTP_HMR_HOST=127.0.0.1
-if [ "$DO_ANDROID" -eq 1 ] && [ "$DO_HMR" -eq 1 ]; then
+if { [ "$DO_ANDROID" -eq 1 ] || [ "$DO_IOS" -eq 1 ]; } && [ "$DO_HMR" -eq 1 ]; then
   CAP_LR_HOST="$(resolve_cap_lr_host)"
   CAP_HTTP_HMR_HOST="$CAP_LR_HOST"
 fi
@@ -417,7 +463,7 @@ fi
 echo "Starting Parcel:"
 echo "  Desktop HTTPS  https://127.0.0.1:${PARCEL_HTTPS_PORT} (hmr-host ${DESKTOP_HMR_HOST})"
 echo "  Cap HTTP       http://127.0.0.1:${PARCEL_PORT} (hmr-host ${CAP_HTTP_HMR_HOST})"
-if [ "$DO_ANDROID" -eq 1 ] && [ "$DO_HMR" -eq 1 ]; then
+if { [ "$DO_ANDROID" -eq 1 ] || [ "$DO_IOS" -eq 1 ]; } && [ "$DO_HMR" -eq 1 ]; then
   echo "  Cap WebView    http://${CAP_LR_HOST}:${PARCEL_PORT}/"
 fi
 
@@ -434,10 +480,14 @@ fi
 
 echo "Parcel ready (https pid ${PARCEL_HTTPS_PID}, http pid ${PARCEL_HTTP_PID}). Ctrl+C stops all."
 
-if [ "$DO_ANDROID" -eq 1 ]; then
+if [ "$DO_ANDROID" -eq 1 ] || [ "$DO_IOS" -eq 1 ]; then
   watch_parcels
   set +e
-  launch_cap_android
+  if [ "$DO_ANDROID" -eq 1 ]; then
+    launch_cap_android
+  else
+    launch_cap_ios
+  fi
   cap_status=$?
   set -e
   stop_pid "${PARCEL_WATCH_PID:-}"

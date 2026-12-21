@@ -2,12 +2,12 @@
 import { init, dispatch } from 'iblokz-state';
 import { patchStream } from 'iblokz-snabbdom-helpers';
 import { toVNode } from 'snabbdom';
-import { map, distinctUntilChanged, withLatestFrom } from 'rxjs';
+import { map, distinctUntilChanged, filter, merge, withLatestFrom } from 'rxjs';
 
 // state
 import { initial } from './state';
 import { serializeTheme } from './util/theme';
-import { frame } from './util/time';
+import { frame, uiFrameIntervalMs } from './util/time';
 import { rememberHmrUrlFromLocation } from './util/load-mode';
 import startCssCompat from './util/css-compat';
 import { startFileDropGuard, stopFileDropGuard } from './util/file-drop';
@@ -59,11 +59,19 @@ state$
   )
   .subscribe((theme) => localStorage.setItem('boilerplate-theme', theme));
 
-// raf × latest state -> ui (js-loop-station / world-metronome)
-let vnode$ = frame().pipe(
+// State changes patch immediately. Clock-driven visuals (playhead, rings, meter)
+// resample at 1/4 step; the sequencer scheduler still ticks every RAF.
+let lastUiFrameAt = 0;
+const clockUi$ = frame().pipe(
   withLatestFrom(state$),
-  map(([, state]) => ui(state)),
+  filter(([t, state]) => {
+    if (t - lastUiFrameAt < uiFrameIntervalMs(state.transport)) return false;
+    lastUiFrameAt = t;
+    return true;
+  }),
+  map(([, state]) => state),
 );
+let vnode$ = merge(state$, clockUi$).pipe(map((state) => ui(state)));
 let patchSubscription = patchStream(vnode$, toVNode(document.body));
 
 if (module.hot) {
@@ -82,8 +90,8 @@ if (module.hot) {
     devices.stop();
     stopFileDropGuard();
     patchSubscription.unsubscribe();
-    // vnode$ is a shared Observable (frame$), not a Subject — unsubscribing the
-    // patch stream drops the refCount and stops RAF; do not call .complete().
+    // vnode$ is a merged Observable, not a Subject — unsubscribing the patch
+    // stream drops the frame$ refCount; do not call .complete().
     state$.complete();
   });
   module.hot.accept(function () {

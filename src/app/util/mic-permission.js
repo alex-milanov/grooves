@@ -1,11 +1,12 @@
 /**
- * Cap Android: request runtime RECORD_AUDIO (manifest is not enough).
+ * Cap mic permission. Android requests runtime RECORD_AUDIO (manifest is not enough).
+ * iOS relies on NSMicrophoneUsageDescription + WKWebView getUserMedia.
  * Device labels stay empty until a real getUserMedia; do not probe with
  * `{ audio: true }` at boot — Chromium defaults enable call processing and
  * can leave the phone in MODE_IN_COMMUNICATION, which breaks USB headset playback.
  */
 
-import { isCapacitorNative } from './capacitor-env';
+import { isCapacitorAndroid, isCapacitorIos, isCapacitorNative } from './capacitor-env';
 
 const micPlugin = () => window.Capacitor?.Plugins?.MicPermission;
 
@@ -14,7 +15,7 @@ let grantedCache = null;
 
 /** Restore media playback routing after permission prompts or capture. */
 export const restoreNormalAudioMode = async () => {
-  if (!isCapacitorNative()) return;
+  if (!isCapacitorAndroid()) return;
   try {
     await micPlugin()?.setNormalMode?.();
   } catch (err) {
@@ -27,6 +28,8 @@ export const restoreNormalAudioMode = async () => {
  */
 export const ensureMicPermission = async () => {
   if (!isCapacitorNative()) return true;
+  // iOS: WKWebView prompts from NSMicrophoneUsageDescription; no Java plugin.
+  if (isCapacitorIos()) return true;
 
   if (grantedCache === true) return true;
 

@@ -33,7 +33,7 @@ import {
   writeStoredHmrUrl,
   DEFAULT_HMR_PORT,
 } from '../../util/load-mode';
-import { isCapacitorNative } from '../../util/capacitor-env';
+import { isCapacitorAndroid } from '../../util/capacitor-env';
 import inputLevel from '../components/input-level';
 
 const SETTINGS_TABS = [
@@ -233,7 +233,7 @@ const audioPane = (state) => {
   const devices = state.devices ?? [];
   // Cap/Android: MediaDevices rows are communication routes (in+out together),
   // not independent I/O — show one Devices list (prefer audioinput).
-  if (isCapacitorNative()) {
+  if (isCapacitorAndroid()) {
     const routes = devices.filter((d) => d.kind === 'audioinput');
     return div('.settings-pane.settings-pane-audio', [
       span(

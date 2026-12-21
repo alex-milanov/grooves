@@ -55,6 +55,19 @@ Cap HMR (`./bin/start.sh --android`) uses **`adb reverse`** so the WebView loads
 
 On device (Cap): **bolt** in the header (while on HMR) or **long-press the theme icon** toggles HMR ↔ packaged. Settings → Session stores the Parcel URL for switching back to HMR.
 
+### iOS (Capacitor)
+
+Thin Cap 6 shell — constraints and later iPhone target: [`planning/2026-12-20-01-ios-cap-shell.md`](planning/2026-12-20-01-ios-cap-shell.md).
+
+```bash
+./bin/init.sh --ios              # once: deps + cap add ios + Info.plist + pod install
+./bin/start.sh --ios             # HTTPS :37852 + HTTP :37853 + Cap Simulator live-reload
+./bin/start.sh --ios --no-hmr    # same Parcels; Cap uses bundled dist
+./bin/build.sh --ios && ./bin/deploy.sh --ios   # unsigned Simulator .app.zip
+```
+
+`/ios` is local (gitignored). Compile needs **Xcode 15+** (Cap 6). This Air is on Xcode 14.2, so init can add the tree here and Simulator/device builds wait for a newer host. USB install onto Artefact’s iPhone (iOS 27.2.1) is out of scope for this slice. iOS HMR toggle is not wired yet (Android `KeepInWebView` only). Loop-record mic uses `NSMicrophoneUsageDescription`.
+
 ## Stack
 
 - [Parcel](https://parceljs.org/) — bundler

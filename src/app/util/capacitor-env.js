@@ -25,3 +25,21 @@ export const isCapacitorNative = () => {
 
   return false;
 };
+
+/** @returns {'android'|'ios'|'web'|string} */
+export const capacitorPlatform = () => {
+  if (typeof window === 'undefined') return 'web';
+  try {
+    const platform = window.Capacitor?.getPlatform?.();
+    if (platform) return platform;
+  } catch (_) {
+    /* ignore */
+  }
+  if (window.androidBridge) return 'android';
+  if (window.webkit?.messageHandlers?.bridge) return 'ios';
+  return 'web';
+};
+
+export const isCapacitorAndroid = () => capacitorPlatform() === 'android';
+
+export const isCapacitorIos = () => capacitorPlatform() === 'ios';

@@ -9,4 +9,5 @@ artifacts
 .idea
 *.iml
 /android
+/ios
 .env
