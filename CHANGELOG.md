@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-24
+
+### Changed
+
+- Loop capture is back on the 0.19 graph: gain node, then the 4096-frame ScriptProcessor, then a straight buffer copy. The 16-bit unpack/repair path is gone; Android still falls back to native PCM capture when WebView samples are packed/NaN, and the 100 ms / 120 ms record pads stay
+
 ## [0.20.0] - 2026-12-24
 
 ### Fixed

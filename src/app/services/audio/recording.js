@@ -1,7 +1,7 @@
 import { context } from './graph';
 import { ensureMicPermission } from '../../util/mic-permission';
 import { isCapacitorAndroid, isCapacitorNative } from '../../util/capacitor-env';
-import { looksLikePackedI16Floats, repairCaptureBuffer } from '../../util/pcm-capture-repair';
+import { looksLikePackedI16Floats } from '../../util/pcm-capture-repair';
 import {
   createNativeInputStream,
   getNativeCaptureLatency,
@@ -222,7 +222,8 @@ const createPcmRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) => {
 
   const channelCount = channelCountFor(channels);
   const source = context.createMediaStreamSource(stream);
-  const captureGain = Math.max(0, Number.isFinite(gain) ? gain : 1);
+  const gainNode = context.createGain();
+  gainNode.gain.value = Math.max(0, Number.isFinite(gain) ? gain : 1);
   const sink = context.createGain();
   sink.gain.value = 0;
   const proc = context.createScriptProcessor(PCM_BUFFER_SIZE, channelCount, channelCount);
@@ -239,6 +240,11 @@ const createPcmRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) => {
   const teardown = () => {
     try {
       proc.disconnect();
+    } catch {
+      /* noop */
+    }
+    try {
+      gainNode.disconnect();
     } catch {
       /* noop */
     }
@@ -268,21 +274,16 @@ const createPcmRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) => {
     const input = ev.inputBuffer;
     const n = Math.min(channelCount, input.numberOfChannels);
     for (let ch = 0; ch < n; ch++) {
-      const copy = new Float32Array(input.getChannelData(ch));
-      repairCaptureBuffer(stream, copy);
-      if (captureGain !== 1) {
-        for (let i = 0; i < copy.length; i++) copy[i] *= captureGain;
-      }
-      chunks[ch].push(copy);
+      chunks[ch].push(new Float32Array(input.getChannelData(ch)));
     }
     // Keep mono explicit when the input only delivers one channel.
     for (let ch = n; ch < channelCount; ch++) {
-      chunks[ch].push(new Float32Array(chunks[0][chunks[0].length - 1]));
+      chunks[ch].push(new Float32Array(input.getChannelData(0)));
     }
   };
 
-  // Capture raw samples so packed USB 16-bit words can be unpacked before trim.
-  source.connect(proc);
+  source.connect(gainNode);
+  gainNode.connect(proc);
   proc.connect(sink);
   sink.connect(context.destination);
 
