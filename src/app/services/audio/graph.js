@@ -386,11 +386,17 @@ export const cancelAllScheduled = () => {
 export const getOutputLatency = (ctx = context) =>
   (ctx.baseLatency ?? 0) + (ctx.outputLatency ?? 0);
 
+/** Extra 100 ms pull-back on top of monitor latency for loop takes. */
+const RECORD_LATENCY_PAD = 0.1;
+
 /**
- * Monitor latency from the AudioContext (baseLatency + outputLatency).
- * Performers sync to what they hear; capture is late vs the transport grid by this amount.
- * Use as a timing offset — not silence detection.
+ * Loop-record skip for getUserMedia: monitor latency plus a 100 ms pad.
+ * Native capture uses its own 120 ms pad instead of this one.
+ * UI playheads stay on `getOutputLatency`; this value is for trimming takes.
+ * @param {AudioContext} [ctx]
+ * @returns {number}
  */
-export const getRecordLatencyCompensation = (ctx = context) => getOutputLatency(ctx);
+export const getRecordLatencyCompensation = (ctx = context) =>
+  getOutputLatency(ctx) + RECORD_LATENCY_PAD;
 
 export { rowGain } from '../../state/drums';

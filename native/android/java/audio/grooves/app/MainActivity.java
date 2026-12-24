@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KeepInWebViewPlugin.class);
         registerPlugin(MicPermissionPlugin.class);
+        registerPlugin(PcmCapturePlugin.class);
 
         SharedPreferences prefs = getSharedPreferences(KeepInWebViewPlugin.PREFS, MODE_PRIVATE);
         if (prefs.getBoolean(KeepInWebViewPlugin.KEY_PREFER_STATIC, false)) {

@@ -29,6 +29,7 @@ export {
   createRecorder,
   decodeBlob,
   decodeCapture,
+  getNativeCaptureLatency,
 } from './recording';
 export {
   attachInputMonitor,

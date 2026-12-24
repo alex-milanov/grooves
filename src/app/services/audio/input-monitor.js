@@ -1,4 +1,5 @@
 import { context } from './graph';
+import { repairCaptureBuffer } from '../../util/pcm-capture-repair';
 
 /** ~21ms window @ 48kHz — steadier than 512, snappier than 2048. */
 const ANALYSER_FFT = 1024;
@@ -10,13 +11,13 @@ const DISPLAY_SMOOTH = 0.28;
 const DISPLAY_ATTACK = 0.55;
 
 let source = null;
-let gainNode = null;
 let analyser = null;
 let timeData = null;
 let peak = 0;
 let display = 0;
 let attachedStream = null;
 let lastLevelAt = 0;
+let gainLinear = 1;
 
 const levelFrames = () => {
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -34,17 +35,11 @@ const teardown = () => {
     /* noop */
   }
   try {
-    gainNode?.disconnect();
-  } catch {
-    /* noop */
-  }
-  try {
     source?.disconnect();
   } catch {
     /* noop */
   }
   source = null;
-  gainNode = null;
   analyser = null;
   timeData = null;
   attachedStream = null;
@@ -63,22 +58,22 @@ export const attachInputMonitor = (stream, gainLinear = 1) => {
     detachInputMonitor();
     return;
   }
-  if (attachedStream === stream && analyser && gainNode) {
+  if (attachedStream === stream && analyser) {
     setInputMonitorGain(gainLinear);
     return;
   }
   teardown();
   try {
     source = context.createMediaStreamSource(stream);
-    gainNode = context.createGain();
-    gainNode.gain.value = Math.max(0, Number.isFinite(gainLinear) ? gainLinear : 1);
     analyser = context.createAnalyser();
     analyser.fftSize = ANALYSER_FFT;
     analyser.smoothingTimeConstant = 0;
     timeData = new Float32Array(analyser.fftSize);
-    source.connect(gainNode);
-    gainNode.connect(analyser);
+    // Read the raw stream so packed 16-bit USB samples can be unpacked
+    // before input trim; a gain node would scramble those bit patterns.
+    source.connect(analyser);
     attachedStream = stream;
+    setInputMonitorGain(gainLinear);
     peak = 0;
     display = 0;
     lastLevelAt = 0;
@@ -88,9 +83,8 @@ export const attachInputMonitor = (stream, gainLinear = 1) => {
   }
 };
 
-export const setInputMonitorGain = (gainLinear) => {
-  if (!gainNode) return;
-  gainNode.gain.value = Math.max(0, Number.isFinite(gainLinear) ? gainLinear : 1);
+export const setInputMonitorGain = (nextGain) => {
+  gainLinear = Math.max(0, Number.isFinite(nextGain) ? nextGain : 1);
 };
 
 export const detachInputMonitor = () => {
@@ -113,9 +107,10 @@ export const getInputLevel = () => {
     return display;
   }
   analyser.getFloatTimeDomainData(timeData);
+  repairCaptureBuffer(attachedStream, timeData);
   let max = 0;
   for (let i = 0; i < timeData.length; i++) {
-    const v = Math.abs(timeData[i]);
+    const v = Math.abs(timeData[i] * gainLinear);
     if (v > max) max = v;
   }
   peak = Math.max(max, peak * decay);

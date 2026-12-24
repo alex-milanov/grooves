@@ -6,7 +6,9 @@ import {
   ensureNodes,
   applyRouting,
   getLoopSlotInput,
+  getOutputLatency,
   getRecordLatencyCompensation,
+  getNativeCaptureLatency,
   scheduleBeatClicks,
   stopBarClicks,
   createInputStream,
@@ -223,9 +225,12 @@ const finishRecording = async (
     }
     const transport = state.transport;
     const bar = barSeconds(transport);
-    // Align to the transport grid using Web Audio's reported monitor latency only
-    // (baseLatency + outputLatency). No silence chopping.
-    const skipSeconds = getRecordLatencyCompensation();
+    // Monitor latency plus a path pad: 100 ms on getUserMedia, 120 ms on native.
+    // Native uses its own pad instead of stacking both. No silence chopping.
+    const nativePad = getNativeCaptureLatency();
+    const skipSeconds = nativePad
+      ? getOutputLatency() + nativePad
+      : getRecordLatencyCompensation();
     const preRoll = Math.max(0, Number(preRollSeconds) || 0);
     // Late punch-in pads the head; pre-roll capture replaces that path.
     const leadPad =
@@ -355,6 +360,22 @@ const cancelPendingRecord = (slotIndex, { discard = true } = {}) => {
   activeRecords.delete(slotIndex);
 };
 
+/** Keep capturing until delayed native samples for the musical end have arrived. */
+const stopRecorderAfterCaptureTail = (recorder) => {
+  const waitMs = Math.max(0, getNativeCaptureLatency() * 1000);
+  if (waitMs < 1) {
+    recorder.stop();
+    return;
+  }
+  setTimeout(() => {
+    try {
+      recorder.stop();
+    } catch (_) {
+      /* noop */
+    }
+  }, waitMs);
+};
+
 const beginRecording = async (state, slotIndex) => {
   const slot = getLoopSlot(state, slotIndex);
   if (!slot) return;
@@ -412,7 +433,7 @@ const beginRecording = async (state, slotIndex) => {
           : fromTime + overdubSeconds;
       return setTimeout(() => {
         const cur = activeRecords.get(slotIndex);
-        if (cur?.recorder === recorder) cur.recorder.stop();
+        if (cur?.recorder === recorder) stopRecorderAfterCaptureTail(cur.recorder);
       }, Math.max(0, (stopAt - context.currentTime) * 1000));
     };
 
@@ -516,7 +537,7 @@ const handleProcessChange = (state, slotIndex, process) => {
       clearTimeout(pending.timeoutId);
       if (pending.autoStopId) clearTimeout(pending.autoStopId);
       discardRecordings.delete(slotIndex);
-      pending.recorder.stop();
+      stopRecorderAfterCaptureTail(pending.recorder);
       // Blob still decoding — finishRecording arms play + cycle when ready.
       // beginPlay here raced an empty/stale buffer and left the ring blank.
       return;

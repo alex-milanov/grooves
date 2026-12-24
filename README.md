@@ -51,9 +51,11 @@ With no USB/WiFi phone attached, `./bin/start.sh --android` creates/boots `alcat
 
 Cap HMR (`./bin/start.sh --android`) uses **`adb reverse`** so the WebView loads `http://127.0.0.1:37853` (secure context → mic; IPv4 literal avoids `localhost`→`::1` flaking against reverse). Set `CAP_DEV_HOST=<lan-ip>` only if you need LAN HMR instead (mic won’t work on plain `http://` LAN IPs).
 
-**WiFi debug:** `./bin/start.sh --android --wifi` (USB once, same LAN) → unplug for an audio interface → reverse + Cap HMR still work. Optional `--wifi <phone-ip>` / `ADB_WIFI_IP=` when already in tcpip mode. Console: [chrome://inspect/#devices](chrome://inspect/#devices). Standalone: `./bin/adb-wifi.sh` / `--reverse` / `--reconnect <ip>`.
+**WiFi debug:** `./bin/start.sh --android --wifi` looks on the LAN for wireless debugging first, then falls back to USB tcpip. Unplug USB for an audio interface; reverse + Cap HMR still work. Optional `--wifi <phone-ip>` / `ADB_WIFI_IP=` if discovery misses it. Console: [chrome://inspect/#devices](chrome://inspect/#devices). Standalone: `./bin/adb-wifi.sh` / `--reverse` / `--reconnect <ip>`.
 
 On device (Cap): **bolt** in the header (while on HMR) or **long-press the theme icon** toggles HMR ↔ packaged. Settings → Session stores the Parcel URL for switching back to HMR.
+
+Loops mic uses `getUserMedia` by default. On Android, if that WebView capture returns packed/NaN USB samples, Grooves falls back to the in-tree `PcmCapture` plugin (`AudioRecord` PCM 16-bit). A native plugin change needs a rebuilt APK, not HMR alone.
 
 ### iOS (Capacitor)
 

@@ -3,8 +3,8 @@
 # Requires: bin/inc/common.sh already sourced; require_adb available.
 #
 # Env:
-#   ADB_TCP_PORT   phone listen port (default 5555)
-#   ADB_WIFI_IP    optional phone LAN IP (skip auto-detect / use for reconnect)
+#   ADB_TCP_PORT   phone listen port for classic tcpip (default 5555)
+#   ADB_WIFI_IP    optional phone LAN IP or IP:port (skip auto-detect / use for reconnect)
 
 ADB_TCP_PORT="${ADB_TCP_PORT:-5555}"
 
@@ -64,22 +64,65 @@ adb_wifi_pick_serial() {
   return 1
 }
 
+adb_wifi_pick_tcp_serial() {
+  adb devices 2>/dev/null | awk 'NR>1 && $2=="device" && $1 ~ /:/{print $1; exit}'
+}
+
+# Wireless debugging advertises a changing TLS port over mDNS, so --wifi can
+# reconnect with no USB and no remembered IP.
+adb_wifi_mdns_targets() {
+  local line name svc addr
+  adb mdns services 2>/dev/null | tr -d '\r' | while IFS= read -r line; do
+    name=$(echo "$line" | awk '{print $1}')
+    svc=$(echo "$line" | awk '{print $2}')
+    addr=$(echo "$line" | awk '{print $3}')
+    [[ "$addr" == *:* ]] || continue
+    case "$svc" in
+      _adb-tls-connect._tcp|_adb._tcp)
+        printf '%s\t%s\n' "$name" "$addr"
+        ;;
+    esac
+  done
+}
+
+adb_wifi_pick_mdns_target() {
+  local targets brax
+  targets=$(adb_wifi_mdns_targets)
+  [ -n "$targets" ] || return 1
+  brax=$(echo "$targets" | awk 'BEGIN{IGNORECASE=1} $1 ~ /brax/ {print $2; exit}')
+  if [ -n "$brax" ]; then
+    echo "$brax"
+    return 0
+  fi
+  echo "$targets" | awk 'NR==1 {print $2; exit}'
+}
+
 # Pin all later `adb` / Cap CLI calls when USB + WiFi both show as `device`.
 adb_wifi_set_serial() {
   local serial="$1"
+  local usb
   export ANDROID_SERIAL="$serial"
-  echo "ANDROID_SERIAL=${ANDROID_SERIAL} (USB+WiFi both listed until you unplug)"
+  usb=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" && $1 !~ /:/{print $1; exit}')
+  if [ -n "$usb" ]; then
+    echo "ANDROID_SERIAL=${ANDROID_SERIAL} (USB+WiFi both listed until you unplug)"
+  else
+    echo "ANDROID_SERIAL=${ANDROID_SERIAL}"
+  fi
 }
 
 adb_wifi_connect() {
-  local ip="$1"
-  local target="${ip}:${ADB_TCP_PORT}"
-  local out
+  local ip_or_target="$1"
+  local target out
+  if [[ "$ip_or_target" == *:* ]]; then
+    target="$ip_or_target"
+  else
+    target="${ip_or_target}:${ADB_TCP_PORT}"
+  fi
   echo "adb connect ${target}..."
   out=$(adb connect "$target" 2>&1) || true
   echo "$out"
   if ! echo "$out" | grep -qiE 'connected|already'; then
-    echo "Connect failed. Same WiFi as the laptop? Phone still in tcpip mode?" >&2
+    echo "Connect failed. Same WiFi as the laptop? Wireless debugging or tcpip still on?" >&2
     return 1
   fi
   sleep 0.5
@@ -97,7 +140,7 @@ adb_wifi_connect() {
 # Sets ANDROID_SERIAL to ip:port so reverse/cap don't hit "more than one device".
 ensure_adb_wifi() {
   local reconnect_ip="${1:-${ADB_WIFI_IP:-}}"
-  local serial ip
+  local serial ip target
 
   require_adb
 
@@ -106,19 +149,28 @@ ensure_adb_wifi() {
     return 0
   fi
 
+  serial=$(adb_wifi_pick_tcp_serial || true)
+  if [ -n "$serial" ]; then
+    echo "Already on WiFi serial ${serial} — skipping discovery."
+    adb_wifi_connect "$serial" || return 1
+    return 0
+  fi
+
+  echo "Looking for the phone on the LAN..."
+  if target=$(adb_wifi_pick_mdns_target); then
+    echo "Found wireless debugging at ${target}"
+    adb_wifi_connect "$target" || return 1
+    return 0
+  fi
+
   if ! serial=$(adb_wifi_pick_serial); then
-    echo "No authorized Android device for WiFi adb (adb devices)." >&2
-    echo "  Plug USB once, or: ADB_WIFI_IP=<ip> / --wifi <ip>" >&2
+    echo "No phone found on the LAN, and no USB device for WiFi adb." >&2
+    echo "  Turn on Wireless debugging, or plug USB once." >&2
+    echo "  Optional: ADB_WIFI_IP=<ip> / --wifi <ip>" >&2
     return 1
   fi
 
-  echo "Using device: ${serial}"
-  if [[ "$serial" == *:* ]]; then
-    echo "Already on WiFi serial ${serial} — skipping tcpip."
-    ip="${serial%%:*}"
-    adb_wifi_connect "$ip" || return 1
-    return 0
-  fi
+  echo "Using USB device: ${serial}"
 
   # Read WiFi IP while USB shell is still solid, then flip to tcpip.
   ip="$(adb_wifi_device_ip "$serial")"

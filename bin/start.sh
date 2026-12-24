@@ -5,7 +5,7 @@
 #   ./bin/start.sh                         # HTTPS :37852 (desktop) + HTTP :37853
 #   ./bin/start.sh --android               # + Cap live-reload via adb reverse → http://127.0.0.1:37853
 #   ./bin/start.sh --android --emulator    # boot the local AVD if needed, then Cap
-#   ./bin/start.sh --android --wifi        # same + adb over WiFi (unplug USB for audio I/O)
+#   ./bin/start.sh --android --wifi        # find the phone on the LAN, then Cap over WiFi adb
 #   ./bin/start.sh --android --no-hmr      # Cap against bundled dist (HMR off)
 #   ./bin/start.sh --ios                   # + Cap iOS Simulator live-reload → http://127.0.0.1:37853
 #   ./bin/start.sh --ios --no-hmr          # Cap iOS Simulator against bundled dist
@@ -14,8 +14,8 @@
 #   PARCEL_HTTPS_PORT  desktop HTTPS (default 37852)
 #   PARCEL_PORT        Cap HTTP live-reload (default 37853; --port overrides)
 #   CAP_DEV_HOST       Cap live-reload host (default: 127.0.0.1 + adb reverse; set LAN IP to skip reverse)
-#   ADB_WIFI_IP        phone LAN IP for --wifi reconnect (no USB)
-#   ADB_TCP_PORT       phone adb tcp port (default 5555)
+#   ADB_WIFI_IP        optional phone LAN IP or IP:port if discovery misses it
+#   ADB_TCP_PORT       phone adb tcp port for classic USB→tcpip (default 5555)
 #   GROOVES_AVD        emulator AVD name (default alcatel-6025d)
 #
 set -euo pipefail
@@ -54,7 +54,7 @@ usage() {
   echo "  --ios           Cap sync + run iOS Simulator (live-reload → HTTP port)"
   echo "  --emulator      Boot AVD ${GROOVES_AVD} if needed (implies --android)"
   echo "  --avd NAME      Use this AVD (implies --emulator)"
-  echo "  --wifi [IP]     adb over WiFi (implies --android); optional phone LAN IP"
+  echo "  --wifi [IP]     find phone on LAN / wireless debugging (implies --android)"
   echo "  --hmr           Cap live-reload (default with --android / --ios)"
   echo "  --no-hmr        Cap run against synced dist/ (no --live-reload)"
   echo "  --port N        Cap HTTP / HMR port (default: ${PARCEL_PORT})"
@@ -62,7 +62,7 @@ usage() {
   echo "  Cap HMR defaults to http://127.0.0.1:${PARCEL_PORT} via adb reverse"
   echo "  (secure context for getUserMedia; 127.0.0.1 avoids ::1 vs reverse)."
   echo "  Set CAP_DEV_HOST=<lan-ip> to use LAN instead."
-  echo "  --wifi: switch to WiFi adb then reverse (unplug USB for an audio interface)."
+  echo "  --wifi: look on the LAN first, then reverse (unplug USB for an audio interface)."
 }
 
 while [ $# -gt 0 ]; do

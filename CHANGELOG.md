@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-24
+
+### Fixed
+
+- Loop takes land on the grid. Recordings used to play back late; each take now skips monitor latency plus a path pad of 100 ms on `getUserMedia` or 120 ms on native capture
+- Native loop takes keep recording until the delayed capture tail arrives, so the end of the take is no longer cut off
+- Android Loops opens `getUserMedia` first and switches to native PCM capture only when WebView samples are packed/NaN or `getUserMedia` fails. Healthy devices stay on the regular mic path, and the input list can fill after the mic opens
+- Android Loops unpacks USB headset samples that arrive as 16-bit PCM in a float buffer, so the meter and recordings read normal audio instead of silence and NaNs
+
+### Added
+
+- In-tree Android `PcmCapture` plugin: `AudioRecord` PCM 16-bit wrapped as a Web Audio `MediaStream` for Loops when WebView float capture is broken. A plugin change needs a rebuilt APK, not HMR alone
+
+### Changed
+
+- `./bin/start.sh --android --wifi` looks on the LAN for wireless debugging before asking for USB. The phone advertises a changing TLS port over mDNS, so a reboot or OS update no longer needs a cable or a typed IP every time
+
 ## [0.19.0] - 2026-12-21
 
 ### Changed

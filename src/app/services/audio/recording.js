@@ -1,6 +1,12 @@
 import { context } from './graph';
 import { ensureMicPermission } from '../../util/mic-permission';
-import { isCapacitorNative } from '../../util/capacitor-env';
+import { isCapacitorAndroid, isCapacitorNative } from '../../util/capacitor-env';
+import { looksLikePackedI16Floats, repairCaptureBuffer } from '../../util/pcm-capture-repair';
+import {
+  createNativeInputStream,
+  getNativeCaptureLatency,
+  hasNativePcmCapture,
+} from '../../util/pcm-capture-native';
 
 const RECORDER_BITRATE = 256000;
 const PCM_BUFFER_SIZE = 4096;
@@ -49,8 +55,83 @@ const audioConstraints = (
   return { audio };
 };
 
+const PROBE_MS = 700;
+
+const bufferLooksBroken = (samples) => {
+  if (!samples?.length) return false;
+  let nan = 0;
+  const n = Math.min(samples.length, 1024);
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(samples[i])) nan++;
+  }
+  return nan > 8 || looksLikePackedI16Floats(samples);
+};
+
+/**
+ * Listen briefly for packed/NaN WebView capture. Silence keeps getUserMedia.
+ * @param {MediaStream} stream
+ * @returns {Promise<boolean>}
+ */
+const probeBrokenWebViewCapture = (stream) =>
+  new Promise((resolve) => {
+    if (typeof context.createMediaStreamSource !== 'function') {
+      resolve(false);
+      return;
+    }
+    if (typeof context.createScriptProcessor !== 'function') {
+      resolve(false);
+      return;
+    }
+    let source;
+    let proc;
+    let sink;
+    let done = false;
+    const finish = (broken) => {
+      if (done) return;
+      done = true;
+      try {
+        proc?.disconnect();
+      } catch {
+        /* noop */
+      }
+      try {
+        source?.disconnect();
+      } catch {
+        /* noop */
+      }
+      try {
+        sink?.disconnect();
+      } catch {
+        /* noop */
+      }
+      if (proc) proc.onaudioprocess = null;
+      resolve(broken);
+    };
+    try {
+      source = context.createMediaStreamSource(stream);
+      proc = context.createScriptProcessor(1024, 1, 1);
+      sink = context.createGain();
+      sink.gain.value = 0;
+      proc.onaudioprocess = (ev) => {
+        if (bufferLooksBroken(ev.inputBuffer.getChannelData(0))) finish(true);
+      };
+      source.connect(proc);
+      proc.connect(sink);
+      sink.connect(context.destination);
+      setTimeout(() => finish(false), PROBE_MS);
+    } catch {
+      finish(false);
+    }
+  });
+
+const stopStream = (stream) => {
+  stream?.getTracks().forEach((track) => track.stop());
+};
+
 /**
  * Open mic stream.
+ * getUserMedia is the default. On Android, native PCM_16BIT is used only when
+ * that WebView capture is packed/NaN or getUserMedia fails.
  * @param {string} [deviceId='default']
  * @param {{ processMic?: boolean, channels?: 'mono'|'stereo' }} [opts]
  */
@@ -68,9 +149,29 @@ export const createInputStream = async (
     const ok = await ensureMicPermission();
     if (!ok) throw new Error('Microphone permission denied');
   }
-  return navigator.mediaDevices.getUserMedia(
-    audioConstraints(deviceId, { processMic, channels }),
-  );
+
+  const canFallbackNative = isCapacitorAndroid() && hasNativePcmCapture();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(
+      audioConstraints(deviceId, { processMic, channels }),
+    );
+    if (!canFallbackNative) return stream;
+    const broken = await probeBrokenWebViewCapture(stream);
+    if (!broken) return stream;
+    stopStream(stream);
+    try {
+      return await createNativeInputStream({ channels });
+    } catch (err) {
+      console.warn('native PCM fallback failed, reopening getUserMedia:', err?.message || err);
+      return navigator.mediaDevices.getUserMedia(
+        audioConstraints(deviceId, { processMic, channels }),
+      );
+    }
+  } catch (err) {
+    if (!canFallbackNative) throw err;
+    console.warn('getUserMedia failed, using native PCM capture:', err?.message || err);
+    return createNativeInputStream({ channels });
+  }
 };
 
 const pickRecorderMimeType = () => {
@@ -121,8 +222,7 @@ const createPcmRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) => {
 
   const channelCount = channelCountFor(channels);
   const source = context.createMediaStreamSource(stream);
-  const gainNode = context.createGain();
-  gainNode.gain.value = Math.max(0, Number.isFinite(gain) ? gain : 1);
+  const captureGain = Math.max(0, Number.isFinite(gain) ? gain : 1);
   const sink = context.createGain();
   sink.gain.value = 0;
   const proc = context.createScriptProcessor(PCM_BUFFER_SIZE, channelCount, channelCount);
@@ -139,11 +239,6 @@ const createPcmRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) => {
   const teardown = () => {
     try {
       proc.disconnect();
-    } catch {
-      /* noop */
-    }
-    try {
-      gainNode.disconnect();
     } catch {
       /* noop */
     }
@@ -173,16 +268,21 @@ const createPcmRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) => {
     const input = ev.inputBuffer;
     const n = Math.min(channelCount, input.numberOfChannels);
     for (let ch = 0; ch < n; ch++) {
-      chunks[ch].push(new Float32Array(input.getChannelData(ch)));
+      const copy = new Float32Array(input.getChannelData(ch));
+      repairCaptureBuffer(stream, copy);
+      if (captureGain !== 1) {
+        for (let i = 0; i < copy.length; i++) copy[i] *= captureGain;
+      }
+      chunks[ch].push(copy);
     }
     // Keep mono explicit when the input only delivers one channel.
     for (let ch = n; ch < channelCount; ch++) {
-      chunks[ch].push(new Float32Array(input.getChannelData(0)));
+      chunks[ch].push(new Float32Array(chunks[0][chunks[0].length - 1]));
     }
   };
 
-  source.connect(gainNode);
-  gainNode.connect(proc);
+  // Capture raw samples so packed USB 16-bit words can be unpacked before trim.
+  source.connect(proc);
   proc.connect(sink);
   sink.connect(context.destination);
 
@@ -322,6 +422,8 @@ const createEncodedRecorder = (stream, { gain = 1, channels = 'stereo' } = {}) =
  * Prefer PCM (no encode/decode lag after stop); fall back to MediaRecorder.
  * `stopped` resolves to `AudioBuffer` (PCM) or `Blob` (encoded).
  */
+export { getNativeCaptureLatency };
+
 export const createRecorder = (stream, opts = {}) => {
   try {
     return createPcmRecorder(stream, opts);

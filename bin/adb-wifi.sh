@@ -3,7 +3,7 @@
 # Cap HMR still uses adb reverse → http://127.0.0.1:37853 (works on WiFi adb too).
 #
 # Usage:
-#   ./bin/adb-wifi.sh                  # USB once → tcpip + connect
+#   ./bin/adb-wifi.sh                  # find phone on LAN, or USB once → tcpip
 #   ./bin/adb-wifi.sh --reconnect IP    # already on WiFi (no USB)
 #   ./bin/adb-wifi.sh --reverse         # re-apply Cap HMR reverse
 #   ./bin/adb-wifi.sh --disconnect
@@ -28,8 +28,8 @@ RECONNECT_IP=
 usage() {
   echo "Usage: $0 [--reconnect IP] [--reverse] [--port N] [--disconnect] [--help]"
   echo ""
-  echo "  With USB: enable adb tcpip, connect over WiFi, then unplug for audio I/O."
-  echo "  --reconnect IP   connect to IP:${ADB_TCP_PORT} (skip tcpip)"
+  echo "  Looks on the LAN / wireless debugging first, then USB tcpip if needed."
+  echo "  --reconnect IP   connect to IP:${ADB_TCP_PORT} or IP:port (skip tcpip)"
   echo "  --reverse        adb reverse tcp:${PARCEL_PORT} (Cap HMR → host Parcel)"
   echo "  --port N         Cap / reverse port (default ${PARCEL_PORT})"
   echo "  --disconnect     adb disconnect all WiFi targets"
