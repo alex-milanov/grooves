@@ -13,7 +13,7 @@
 
 | Format | Container | Audio samples | Step/pattern data | Note/pitch data | Mixer / FX / sends | Plug-in state | Role for grooves |
 |--------|-----------|---------------|-------------------|-----------------|-------------------|---------------|------------------|
-| **grooves-project YAML** | `.yaml` | library refs only | ✅ | future | ✅ | N/A | Dev / git / kit-only sessions |
+| **grooves-project YAML** | `.grooves.yml` | library refs only | ✅ | future | ✅ | N/A | Dev / git / kit-only sessions |
 | **grooves-project ZIP** | `.grooves.zip` | ✅ under `media/` | ✅ (`project.yaml`) | future | ✅ | N/A | **Primary portable save** |
 | **DAWproject** | `.dawproject` ZIP+XML | ✅ | as clips / lanes | ✅ | ✅ | VST (not us) | Export/import with Bitwig, etc. |
 | **Standard MIDI** | `.mid` | ❌ | ⚠️ drum notes | ✅ | ❌ | ❌ | Pattern / hardware |
@@ -26,7 +26,7 @@
 ### Document (`project.yaml`)
 
 - **`format: grooves-project`**
-- **`version`** — currently `1.5` (see `config/current-shape.yaml`); bump on breaking schema changes
+- **`version`** — currently `1.6` (see `config/current-shape.yaml`); bump on schema or package changes
 - Prefer **YAML** for the session document (human-editable, matches `config/*-shape.yaml`)
 - Ephemeral **never** saved: playhead, AudioBuffers, routing graph nodes, `library.kits`, armed/playing flags, `startedAt`, viewport pointer state
 
@@ -34,7 +34,7 @@ Authoritative field list: [`config/current-shape.yaml`](../config/current-shape.
 
 ```yaml
 format: grooves-project
-version: 1.5
+version: 1.6
 name: my-beat
 lang: en
 
@@ -77,6 +77,7 @@ One archive = session document + audio the session needs to round-trip without r
 ```text
 my-beat.grooves.zip
 ├── project.yaml
+├── attribution.md                    # 1.6+: credits for packed WAVs
 └── media/
     ├── samples/                      # drum (and future) one-shots in use
     │   └── {kit}/
@@ -100,19 +101,20 @@ my-beat.grooves.zip
 **Load rules**
 
 1. Parse `project.yaml`.
-2. Decode every file under `media/` into the sample cache:
+2. If `attribution.md` is present, keep its credits in session state for the next ZIP save.
+3. Decode every file under `media/` into the sample cache:
    - `media/samples/{kit}/{file}` → cache key `{kit}/{file}` (same as library kits)
    - `media/loops/{slot-id}/L{n}.wav` → runtime loop buffer key for that slot/layer
-3. Apply document to state. Drum rows keep `{ kit, file }` refs. Loop slots restore `bufferKeys` from `media` (and keep `sample` provenance when present).
-4. If a drum `{ kit, file }` has no embedded media but the app library already loaded that kit, playback still works.
+4. Apply document to state. Drum rows keep `{ kit, file }` refs. Loop slots restore `bufferKeys` from `media` (and keep `sample` provenance when present).
+5. If a drum `{ kit, file }` has no embedded media but the app library already loaded that kit, playback still works.
 
-**YAML-only (`.yaml`) save** — document without `media/` files. Library refs work when kits are present in the app. Slots that only exist as recordings (no reloadable library sample) **need the ZIP** to round-trip audio.
+**YAML-only (`.grooves.yml`) save** — document without `media/` files. Library refs work when kits are present in the app. Slots that only exist as recordings (no reloadable library sample) **need the ZIP** to round-trip audio. Load still accepts older `.yaml` / `.yml` files.
 
 ### File names
 
 | Download | Extension | Notes |
 |----------|-----------|--------|
-| Session document | `.yaml` | `project.yaml` inside zip uses the same schema |
+| Session document | `.grooves.yml` | `project.yaml` inside zip uses the same schema; load still accepts `.yaml` / `.yml` |
 | Portable project | `.grooves.zip` | Accept `.zip` on load if `project.yaml` is at archive root |
 
 ---

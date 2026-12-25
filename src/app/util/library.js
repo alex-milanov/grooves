@@ -101,6 +101,28 @@ export const navigate = (kits, path, name) => {
 export const pathSection = (path) =>
   path?.[1] === SAMPLES_SECTION || path?.[1] === LOOPS_SECTION ? path[1] : null;
 
+/**
+ * Add a kit list to both library sections and open it in the current section.
+ * xAmplR kits use the same zip shape for drums and loops, so either workspace can assign them.
+ */
+export const addKitToLibrary = (library, kitName, list) => {
+  const kits = library?.kits ?? {};
+  const samplesTree = { ...(kits[SAMPLES_SECTION] ?? {}), [kitName]: list };
+  const loopsTree = { ...(kits[LOOPS_SECTION] ?? {}), [kitName]: list };
+  const section = pathSection(library?.path) ?? SAMPLES_SECTION;
+  return {
+    ...library,
+    path: ['library', section, kitName],
+    selectedSample: null,
+    focus: null,
+    kits: {
+      ...kits,
+      [SAMPLES_SECTION]: samplesTree,
+      [LOOPS_SECTION]: loopsTree,
+    },
+  };
+};
+
 /** Kit name when browsing inside a kit folder. */
 export const pathKit = (path) => (path?.length >= 3 ? path[2] : null);
 

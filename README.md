@@ -88,4 +88,4 @@ This project is licensed under the **GNU Affero General Public License v3.0 (AGP
 
 ## Samples & attribution
 
-Drum samples in `src/assets/kits/basic-drum-kit.zip` are from [Freesound](https://freesound.org/). All nine sounds in the kit are **[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)** (public domain). Full credits with links are in [References.md](References.md).
+Drum samples in `src/assets/kits/basic-drum-kit.zip` and loop samples in `src/assets/loops/basic-loops.zip` are from [Freesound](https://freesound.org/). Both kits were exported from [xAmplR](https://github.com/alex-milanov/xAmplR). All of those sounds are **[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)** (public domain). Full credits with links are in [References.md](References.md).

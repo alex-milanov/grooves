@@ -80,6 +80,16 @@
   }
 }
 
+.xamplr-import-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+
+  .app-modal-btn {
+    width: 100%;
+  }
+}
+
 .audio-unlock-card {
   text-align: center;
   max-width: 20em;

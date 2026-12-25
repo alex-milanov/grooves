@@ -47,6 +47,7 @@ export default (className, { handle, handleClick, items = [], toLeft = false, fl
                   active: !!item.active,
                   disabled: !!item.disabled,
                 },
+                attrs: item.title ? { title: item.title } : {},
                 on:
                   item.disabled || !item.onSelect
                     ? {}

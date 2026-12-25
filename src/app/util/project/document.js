@@ -14,7 +14,7 @@ import { routingForTracks } from '../routing';
 import { loopMediaPath, mediaPathList, sampleMediaPath } from './paths';
 
 export const PROJECT_FORMAT = 'grooves-project';
-export const PROJECT_VERSION = 1.5;
+export const PROJECT_VERSION = 1.6;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 

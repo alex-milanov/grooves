@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-26
+
+### Added
+
+- ZIP projects save as `grooves-project` 1.6 and include `attribution.md` with source, author, and license for each packed WAV when known. `project.yaml` still carries `format` and `version`; 1.5 archives still load
+- Load accepts an xAmplR pad-kit zip (`metadata.json` + `samples/`). A modal asks whether to add it as a kit, map pads onto the sequencer, or fill the loop slots
+- FreeSound search rows have an external-link icon that opens the sample page
+
+### Changed
+
+- Native YAML and ZIP downloads use `.grooves.yml` and `.grooves.zip`. Save menu items show those extensions and a short tooltip. MIDI, DAWproject, and Multisample also have tooltips. Load still accepts older `.yaml` / `.yml` / `.zip` files
+- FreeSound license icons sit beside play/pause at the same row height, and the library pane is a bit wider
+- `References.md` now records that `basic-drum-kit` and `basic-loops` were exported from xAmplR, and lists the Freesound CC0 credits for the bundled loops
+
 ## [0.20.1] - 2026-12-24
 
 ### Changed

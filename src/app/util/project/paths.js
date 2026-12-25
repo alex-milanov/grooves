@@ -1,6 +1,7 @@
 /** Zip-relative media paths for grooves-project archives. */
 
 export const PROJECT_YAML = 'project.yaml';
+export const ATTRIBUTION_MD = 'attribution.md';
 
 export const sampleMediaPath = (kit, file) => `media/samples/${kit}/${file}`;
 

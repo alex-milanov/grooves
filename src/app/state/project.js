@@ -42,4 +42,25 @@ export const closeSaveDialog = (state) => {
   };
 };
 
+export const openXamplrImportDialog =
+  ({ fileName, sampleCount }) =>
+  (state) => ({
+    ...state,
+    ui: {
+      ...state.ui,
+      xamplrImportDialog: {
+        fileName: fileName || 'xAmplR-samples.zip',
+        sampleCount: sampleCount ?? 0,
+      },
+    },
+  });
+
+export const closeXamplrImportDialog = (state) => {
+  if (state.ui?.xamplrImportDialog == null) return state;
+  return {
+    ...state,
+    ui: { ...state.ui, xamplrImportDialog: null },
+  };
+};
+
 export { applyProjectDocument, defaultProjectName };

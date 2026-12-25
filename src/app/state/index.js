@@ -42,6 +42,8 @@ export const initial = {
     },
     /** { formatId, name } while Save name dialog is open. */
     saveDialog: null,
+    /** { fileName, sampleCount } while xAmplR import choice is open. */
+    xamplrImportDialog: null,
   },
   settings: initialSettings(),
   midi: initialMidi(),
@@ -77,6 +79,8 @@ export const initial = {
     focus: null,
   },
   freesound: initialFreesound(),
+  /** Sample credits keyed by `{kit}/{file}` (and ZIP path for recorded loop layers). */
+  attribution: {},
   count: 0,
   lang: 'en',
   ...getInitialTheme(),

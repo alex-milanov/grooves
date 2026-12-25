@@ -4,8 +4,10 @@ import { bufferToWav } from '../buffer-to-wav';
 import { loopBufferKey } from '../../state/loops';
 import { DRUMS_TRACK_ID } from '../../state/drums';
 import { collectMediaEntries, serializeProject } from './document';
-import { parseLoopMediaPath, parseSampleMediaPath, PROJECT_YAML } from './paths';
+import { buildAttributionMarkdown, parseAttributionMarkdown } from './attribution';
+import { ATTRIBUTION_MD, parseLoopMediaPath, parseSampleMediaPath, PROJECT_YAML } from './paths';
 import { dumpProjectYaml, parseProjectYaml } from './yaml';
+import { findMetadataFile, isXamplrMetadata, parseXamplrMetadata } from '../xamplr-kit';
 
 const blobToArrayBuffer = (blob) => blob.arrayBuffer();
 
@@ -15,14 +17,20 @@ export const packProjectZip = async (state) => {
   const zip = new JSZip();
   zip.file(PROJECT_YAML, dumpProjectYaml(doc));
 
-  const entries = collectMediaEntries(state);
+  const packed = collectMediaEntries(state).filter(({ cacheKey }) => samples.get(cacheKey));
   await Promise.all(
-    entries.map(async ({ path, cacheKey }) => {
+    packed.map(async ({ path, cacheKey }) => {
       const buffer = samples.get(cacheKey);
-      if (!buffer) return;
       const wav = bufferToWav(buffer);
       zip.file(path, await blobToArrayBuffer(wav));
     }),
+  );
+  zip.file(
+    ATTRIBUTION_MD,
+    buildAttributionMarkdown(
+      state,
+      packed.map(({ path }) => path),
+    ),
   );
 
   return zip.generateAsync({ type: 'blob' });
@@ -50,13 +58,31 @@ const cacheKeyForPath = (path, doc) => {
   return null;
 };
 
+const findProjectYamlFile = (zip) =>
+  zip.file(PROJECT_YAML) ||
+  zip.file('project.yml') ||
+  Object.values(zip.files).find((f) => !f.dir && /(^|\/)project\.ya?ml$/i.test(f.name));
+
 const readProjectYamlFromZip = async (zip) => {
-  const file =
-    zip.file(PROJECT_YAML) ||
-    zip.file('project.yml') ||
-    Object.values(zip.files).find((f) => !f.dir && /(^|\/)project\.ya?ml$/i.test(f.name));
+  const file = findProjectYamlFile(zip);
   if (!file) throw new Error('Invalid project zip: missing project.yaml');
   return parseProjectYaml(await file.async('string'));
+};
+
+/**
+ * Classify a zip as a Grooves project or an xAmplR pad-kit export.
+ * Grooves wins when `project.yaml` is present.
+ */
+export const detectZipKind = async (zip) => {
+  if (findProjectYamlFile(zip)) return 'grooves';
+  const metaFile = findMetadataFile(zip);
+  if (!metaFile) return 'unknown';
+  try {
+    const meta = JSON.parse(await metaFile.async('string'));
+    return isXamplrMetadata(meta) ? 'xamplr' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
 };
 
 /** Decode media/* WAVs into the sample cache using keys derived from paths + doc. */
@@ -111,8 +137,9 @@ export const missingDrumSamples = (doc) => {
 };
 
 /**
- * Load a File (.yaml / .yml / .zip / .grooves.zip).
- * Installs media into the sample cache and returns the parsed document.
+ * Load a File (.grooves.yml / .yaml / .yml / .zip / .grooves.zip / xAmplR kit zip).
+ * Grooves zips install media and return the project document.
+ * xAmplR zips return the opened archive so the caller can install a new library kit.
  */
 export const loadProjectFile = async (file) => {
   const name = file?.name?.toLowerCase?.() ?? '';
@@ -124,14 +151,30 @@ export const loadProjectFile = async (file) => {
 
   if (isZip) {
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const zipKind = await detectZipKind(zip);
+
+    if (zipKind === 'xamplr') {
+      const metaFile = findMetadataFile(zip);
+      const meta = parseXamplrMetadata(await metaFile.async('string'));
+      return { kind: 'xamplr', zip, meta, fileName: file.name };
+    }
+
+    if (zipKind !== 'grooves') {
+      throw new Error('Unrecognized zip: expected a Grooves project or an xAmplR kit export');
+    }
+
     const doc = await readProjectYamlFromZip(zip);
     await installZipMedia(zip, doc);
     hydrateLibraryLoopBuffers(doc);
-    return { doc, kind: 'zip' };
+    const attributionFile = zip.file(ATTRIBUTION_MD);
+    const attribution = attributionFile
+      ? parseAttributionMarkdown(await attributionFile.async('string'))
+      : {};
+    return { doc, kind: 'zip', attribution };
   }
 
   const text = await file.text();
   const doc = parseProjectYaml(text);
   hydrateLibraryLoopBuffers(doc);
-  return { doc, kind: 'yaml' };
+  return { doc, kind: 'yaml', attribution: {} };
 };

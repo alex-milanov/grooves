@@ -8,11 +8,7 @@ import { themePreview } from '../util/theme-preview';
 import { toggleFullscreen } from '../util/fullscreen';
 import { openSaveDialog } from '../state/project';
 import { openProject } from '../util/project/save-load';
-import {
-  canToggleLoadMode,
-  isHmrLoadMode,
-  toggleLoadMode,
-} from '../util/load-mode';
+import { canToggleLoadMode, isHmrLoadMode, toggleLoadMode } from '../util/load-mode';
 import dropdown from './components/dropdown';
 import headerTransport from './header-transport';
 
@@ -88,14 +84,34 @@ const themeToggleOn = (themeMode) => {
 
 /** Grooves native → notation/MIDI → DAW interchange (separators between groups). */
 const SAVE_FORMATS = [
-  { id: 'yaml', label: 'YAML' },
-  { id: 'zip', label: 'ZIP + media' },
+  {
+    id: 'yaml',
+    label: 'YAML (.grooves.yml)',
+    title: 'Session document only: pattern, mixer, and library refs. No WAV audio.',
+  },
+  {
+    id: 'zip',
+    label: 'ZIP (.grooves.zip)',
+    title: 'Portable project: session document plus the WAV media the session uses.',
+  },
   { separator: true },
-  { id: 'midi', label: 'MIDI' },
+  {
+    id: 'midi',
+    label: 'MIDI',
+    title: 'Drum pattern as Standard MIDI (.mid). One Type-1 drums track, no audio.',
+  },
   { id: 'musicxml', label: 'MusicXML', disabled: true },
   { separator: true },
-  { id: 'dawproject', label: 'DAWproject' },
-  { id: 'multisample', label: 'Multisample' },
+  {
+    id: 'dawproject',
+    label: 'DAWproject',
+    title: 'Session for Bitwig and other DAWs (.dawproject): drum notes plus loop clips.',
+  },
+  {
+    id: 'multisample',
+    label: 'Multisample',
+    title: 'Drum kit for Bitwig/PreSonus (.multisample): one zone per assigned row.',
+  },
 ];
 
 const langOption = (code) =>
@@ -208,9 +224,7 @@ export default (state) => {
                       title: hmr
                         ? 'HMR on — tap for packaged static'
                         : 'Static (packaged) — tap for Parcel HMR',
-                      'aria-label': hmr
-                        ? 'HMR on — switch to static'
-                        : 'Static — switch to HMR',
+                      'aria-label': hmr ? 'HMR on — switch to static' : 'Static — switch to HMR',
                     },
                     on: {
                       click: (ev) => {
@@ -225,7 +239,10 @@ export default (state) => {
             a(
               '.load.control.icon-only',
               {
-                props: { title: 'Load project', 'aria-label': 'Load project' },
+                props: {
+                  title: 'Load project or xAmplR kit',
+                  'aria-label': 'Load project or xAmplR kit',
+                },
                 on: {
                   click: (ev) => {
                     ev.preventDefault();
@@ -243,6 +260,7 @@ export default (state) => {
                   ? { separator: true }
                   : {
                       label: format.label,
+                      title: format.title,
                       disabled: !!format.disabled,
                       onSelect: () => dispatch(openSaveDialog(format.id)),
                     },

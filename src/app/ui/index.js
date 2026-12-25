@@ -14,6 +14,7 @@ import header from './header';
 import workspacesStrip from './workspaces-strip';
 import audioUnlock from './components/audio-unlock';
 import saveName from './components/save-name';
+import xamplrImport from './components/xamplr-import';
 import {
   drumsWorkspace,
   loopsWorkspace,
@@ -26,6 +27,8 @@ import {
   saveProjectMultisample,
   saveProjectYaml,
   saveProjectZip,
+  cancelXamplrImport,
+  confirmXamplrImport,
 } from '../util/project/save-load';
 
 const runSave = (formatId, state) => {
@@ -90,6 +93,13 @@ export default (state) => {
       div('.workspace-wrapper', [div(`.workspace.${domainClass}`, [workspaceContent])]),
       audioUnlock(state),
       saveName(state, runSave),
+      xamplrImport(
+        state,
+        (mode) => {
+          confirmXamplrImport(mode).catch((err) => console.error('xAmplR import failed:', err));
+        },
+        cancelXamplrImport,
+      ),
     ],
   );
 };

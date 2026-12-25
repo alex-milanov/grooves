@@ -31,6 +31,8 @@ export {
   saveProjectDawproject,
   saveProjectMultisample,
   openProject,
+  confirmXamplrImport,
+  cancelXamplrImport,
 } from './save-load';
 export {
   buildMidiFile,

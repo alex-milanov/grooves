@@ -1,6 +1,6 @@
 # Grooves project shape — DAWproject-aligned target (tracks + Scenes)
 #
-# current-shape.yaml (v1.5) → this (v2). Not loaded by the app yet.
+# current-shape.yaml (v1.6) → this (v2). Not loaded by the app yet.
 #
 # Naming: keep tracks[] — DAWproject’s <Structure> is only the container for
 # <Track> elements. Native docs name the entities; export wraps them.

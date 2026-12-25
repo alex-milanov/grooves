@@ -1,0 +1,17 @@
+---
+description: Ask before using or installing Playwright, Firefox, or similar browser debug tools
+alwaysApply: true
+---
+
+# Ask before browser debug tools
+
+Do **not** use or install Playwright, Puppeteer, Selenium, Firefox, Chromium/Chrome, geckodriver, chromedriver, Marionette, headless browsers, or similar debug/automation stacks unless:
+
+- the user explicitly asked to check, verify, screenshot, or debug in the browser, or
+- this conversation is already a debug session they started.
+
+Routine UI, layout, styling, and data changes do **not** need a browser pass.
+
+If a visual check would help but was not requested, finish the asked work and offer to verify. Wait for a yes.
+
+Do not `pnpm add`, `npx playwright`, download browsers, or launch Firefox/Chrome as a side effect of a normal change.

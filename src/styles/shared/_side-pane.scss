@@ -12,7 +12,7 @@
     overflow: hidden;
   }
 
-  // Open width locked via `.library.visible` (min/max 17em, both transitioned).
+  // Open width locked via `.library.visible` (min/max 19em, both transitioned).
 
   .side-pane-tabs {
     flex: 0 0 auto;
@@ -312,22 +312,44 @@
     }
 
     .pane-play {
-      @include btn-base;
-      @include btn-variant(secondary);
       flex: 0 0 auto;
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.9em;
-      width: 2.2em;
-      height: 2.2em;
+      display: inline-block;
+      width: 2em;
+      height: 2em;
       margin: 0;
       padding: 0;
-      line-height: 1;
+      border: none;
+      background: none;
+      box-shadow: none;
+      color: inherit;
+      font-size: 1em;
+      line-height: 2em;
+      text-align: center;
+      cursor: pointer;
 
-      &.playing {
-        @include btn-variant(primary);
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .fa {
+        font-size: 1.25em;
+        line-height: inherit;
+      }
+    }
+
+    .pane-open {
+      flex: 0 0 auto;
+      display: inline-block;
+      height: 2em;
+      color: inherit;
+      text-decoration: none;
+      line-height: 2em;
+      text-align: center;
+
+      .fa {
+        font-size: 1.5em;
+        line-height: inherit;
       }
     }
   }
@@ -353,21 +375,27 @@
       }
 
       .license {
-        display: inline-flex;
-        flex-flow: row nowrap;
-        align-items: center;
-        gap: 0.1em;
+        flex: 0 0 auto;
+        display: inline-block;
+        // 1.5em glyphs on the shared 2em row line.
+        height: 1.333333em;
         color: inherit;
         text-decoration: none;
-        opacity: 0.75;
-
-        &:hover {
-          opacity: 1;
-        }
+        font-size: 1.5em;
+        font-weight: normal;
+        line-height: 1.333333em;
+        text-align: center;
+        text-shadow: none;
 
         .cc {
-          font-size: 1.15em;
-          line-height: 1;
+          font-size: inherit;
+          font-weight: normal;
+          line-height: inherit;
+          text-shadow: none;
+
+          + .cc {
+            margin-left: 0.08em;
+          }
         }
       }
     }

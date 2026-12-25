@@ -32,6 +32,10 @@ export const mapFreesoundResult = (r) => ({
   duration: r.duration,
 });
 
+/** Public FreeSound page for a search hit (`/s/{id}/`). */
+export const freesoundPageUrl = (sample) =>
+  sample?.id != null ? `https://freesound.org/s/${sample.id}/` : '';
+
 /** Stable library leaf name for a FreeSound result. */
 export const freesoundSampleName = (sample) => {
   const base = String(sample?.name || 'sample')

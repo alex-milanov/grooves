@@ -10,12 +10,14 @@ import {
 import { SAMPLES_SECTION } from '../../../util/library';
 import {
   ensureFreesoundInLibrary,
+  freesoundPageUrl,
   freesoundSampleName,
   FREESOUND_KIT,
   freesoundToken,
   loadFreesoundIntoCache,
   searchFreesound,
 } from '../../../util/freesound';
+import { freesoundAttribution, withSampleAttribution } from '../../../util/project/attribution';
 import { toggleUrlPreview } from '../../../util/side-pane-preview';
 import { playButton, waveNode } from './row-media';
 
@@ -25,6 +27,7 @@ const assignFreesound = async (sample, { section, onAssign }) => {
     dispatch((s) => ({
       ...s,
       library: ensureFreesoundInLibrary(s.library, section, name),
+      attribution: withSampleAttribution(s.attribution, kit, name, freesoundAttribution(sample)),
     }));
     onAssign?.(kit, name);
   } catch (err) {
@@ -71,8 +74,61 @@ const licenseIconKeys = (license) => {
   return keys;
 };
 
-const licenseIcons = (license) =>
-  licenseIconKeys(license).map((key) => i(`.cc.cc-${key}`));
+const licenseIcons = (license) => licenseIconKeys(license).map((key) => i(`.cc.cc-${key}`));
+
+/** Keep the license link from selecting / dblclick-assigning the row. */
+const stopRowAction = (ev) => {
+  ev.preventDefault();
+  ev.stopPropagation();
+};
+
+/** CC icon row, play-button height. */
+const licenseBadge = (license) =>
+  license
+    ? a(
+        '.license',
+        {
+          props: {
+            href: license,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            title: licensePath(license) || license,
+            'aria-label': `License ${licensePath(license) || license}`,
+          },
+          on: {
+            mousedown: (ev) => ev.stopPropagation(),
+            click: (ev) => ev.stopPropagation(),
+            dblclick: stopRowAction,
+          },
+        },
+        licenseIcons(license),
+      )
+    : null;
+
+/** External-link icon that opens the FreeSound sample page in a new tab. */
+const openSampleIcon = (sample) => {
+  const href = freesoundPageUrl(sample);
+  return href
+    ? a(
+        '.pane-open',
+        {
+          props: {
+            href,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            title: 'Open on FreeSound',
+            'aria-label': 'Open on FreeSound',
+          },
+          on: {
+            mousedown: (ev) => ev.stopPropagation(),
+            click: (ev) => ev.stopPropagation(),
+            dblclick: stopRowAction,
+          },
+        },
+        [i('.fa.fa-external-link')],
+      )
+    : null;
+};
 
 const fsPreviewKey = (sample) => (sample?.id != null ? `fs:${sample.id}` : null);
 
@@ -163,25 +219,10 @@ export default (state, { section = SAMPLES_SECTION, isAssigned, onAssign } = {})
                     sample.duration != null
                       ? span('.duration', `${Number(sample.duration).toFixed(1)}s`)
                       : null,
-                    sample.license
-                      ? a(
-                          '.license',
-                          {
-                            props: {
-                              href: sample.license,
-                              target: '_blank',
-                              rel: 'noopener noreferrer',
-                              title: licensePath(sample.license) || sample.license,
-                            },
-                            on: {
-                              click: (ev) => ev.stopPropagation(),
-                            },
-                          },
-                          licenseIcons(sample.license),
-                        )
-                      : null,
                   ]),
                 ]),
+                licenseBadge(sample.license),
+                openSampleIcon(sample),
                 playButton(state, {
                   key,
                   disabled: !sample.sound,

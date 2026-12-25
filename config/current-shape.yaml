@@ -1,9 +1,10 @@
-# Current grooves runtime / project shape (v1.5 — implemented).
+# Current grooves runtime / project shape (v1.6 — implemented).
 # Next: config/target-shape.yaml (scenes[]). Ephemeral omitted: playhead, viewport,
 # buffers, routing graph, library.kits, armed/playing flags.
+# ZIP packages also carry attribution.md (not part of this YAML document).
 
 format: grooves-project
-version: 1.5
+version: 1.6
 name: example
 lang: en
 

@@ -8,6 +8,7 @@ import {
   SAMPLES_SECTION,
   LOOPS_SECTION,
 } from '../util/library';
+import { findKitSampleFile, findMetadataFile, parseXamplrMetadata } from '../util/xamplr-kit';
 import { createDrumRow, mapDrumsTrack, rowSample } from '../state/drums';
 
 const DRUMS_KIT_URL = 'assets/kits/basic-drum-kit.zip';
@@ -15,24 +16,39 @@ const DRUMS_KIT_NAME = 'basic_drum_kit';
 const LOOPS_KIT_URL = 'assets/loops/basic-loops.zip';
 const LOOPS_KIT_NAME = 'basic_loops';
 
-const loadKitBuffers = (zip, meta, kitName) =>
-  Promise.all(
-    Object.entries(filesFromMetadata(meta)).map(([name, file]) =>
-      zip
-        .file(file)
-        .async('arraybuffer')
-        .then((buf) => context.decodeAudioData(buf))
-        .then((buffer) => samples.set(samples.key(kitName, name), buffer)),
-    ),
+const loadKitBuffers = async (zip, meta, kitName, metadataPath) => {
+  const entries = Object.entries(filesFromMetadata(meta));
+  let loaded = 0;
+  await Promise.all(
+    entries.map(async ([name, file]) => {
+      const entry = findKitSampleFile(zip, file, metadataPath);
+      if (!entry) {
+        console.warn('kit zip: missing sample', file);
+        return;
+      }
+      const buf = await entry.async('arraybuffer');
+      const buffer = await context.decodeAudioData(buf.slice(0));
+      samples.set(samples.key(kitName, name), buffer);
+      loaded += 1;
+    }),
   );
+  if (!loaded) throw new Error('Kit zip has no loadable samples');
+};
+
+/** Decode an xAmplR pad-kit zip into the sample cache under `kitName`. */
+export const installKitFromZip = async (zip, kitName) => {
+  const metaFile = findMetadataFile(zip);
+  if (!metaFile) throw new Error('Invalid xAmplR kit: missing metadata.json');
+  const meta = parseXamplrMetadata(await metaFile.async('string'));
+  await loadKitBuffers(zip, meta, kitName, metaFile.name);
+  return { kitName, meta, list: samplesFromMetadata(meta) };
+};
 
 const loadZipKit = async (url, kitName) => {
   const res = await fetch(url);
   const buf = await res.arrayBuffer();
   const zip = await JSZip.loadAsync(buf);
-  const meta = JSON.parse(await zip.file('metadata.json').async('string'));
-  await loadKitBuffers(zip, meta, kitName);
-  return { kitName, meta, list: samplesFromMetadata(meta) };
+  return installKitFromZip(zip, kitName);
 };
 
 let onStop = () => {};

@@ -3,6 +3,14 @@ import { dispatch } from 'iblokz-state';
 import { closeSaveDialog, patchSaveDialogName, setProjectName } from '../../state/project';
 import { defaultProjectName } from '../../util/project/name';
 
+const FORMAT_EXT = {
+  yaml: '.grooves.yml',
+  zip: '.grooves.zip',
+  midi: '.mid',
+  dawproject: '.dawproject',
+  multisample: '.multisample',
+};
+
 /**
  * @param {object} state
  * @param {(formatId: string, stateWithName: object) => void} onConfirm
@@ -13,6 +21,7 @@ export default (state, onConfirm) => {
 
   const draft = dialog.name ?? '';
   const formatId = dialog.formatId;
+  const extension = FORMAT_EXT[formatId] ?? '';
 
   const cancel = () => dispatch(closeSaveDialog);
 
@@ -48,7 +57,11 @@ export default (state, onConfirm) => {
         },
         [
           h2('#save-name-title', 'Save as'),
-          p('Name for the download file (extension is added automatically).'),
+          p(
+            extension
+              ? `Name for the download file (${extension} is added automatically).`
+              : 'Name for the download file (extension is added automatically).',
+          ),
           label('.save-name-field', [
             span('.save-name-label', 'Name'),
             input({
