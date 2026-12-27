@@ -18,6 +18,7 @@ export const openSaveDialog = (formatId) => (state) => {
       saveDialog: {
         formatId,
         name: existing || defaultProjectName(),
+        step: 'name',
       },
     },
   };
@@ -30,6 +31,17 @@ export const patchSaveDialogName = (name) => (state) => {
     ui: {
       ...state.ui,
       saveDialog: { ...state.ui.saveDialog, name },
+    },
+  };
+};
+
+export const setSaveDialogStep = (step) => (state) => {
+  if (!state.ui?.saveDialog) return state;
+  return {
+    ...state,
+    ui: {
+      ...state.ui,
+      saveDialog: { ...state.ui.saveDialog, step },
     },
   };
 };

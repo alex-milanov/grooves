@@ -19,7 +19,7 @@ import {
   nextLoopBarTime,
   nextTransportStart,
 } from '../util/transport-clock';
-import { frame } from '../util/time';
+import { schedulerClock } from '../util/time';
 import { CYCLE_EDGE } from '../util/loop-quantize';
 import { DRUMS_TRACK_ID, isTrackScheduling, setTransportStartTime } from '../state/transport';
 import { totalSteps, clearCuedBar } from '../state/sequencer';
@@ -535,9 +535,9 @@ export const start = ({ state$ }) => {
   let subs = [];
   state$Ref = state$;
 
-  // Shared RAF × state — same clock as UI (world-metronome / jam-station).
+  // Timer × state — RAF pauses when the screen locks; audio lookahead must not.
   subs.push(
-    frame()
+    schedulerClock()
       .pipe(
         withLatestFrom(state$),
         map(([, state]) => state),

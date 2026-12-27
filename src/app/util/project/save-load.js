@@ -40,7 +40,7 @@ const slotsNeedingZip = (state) => {
 };
 
 /** Download session document only (`.grooves.yml`). Recorded loops without library provenance need ZIP. */
-export const saveProjectYaml = (state) => {
+export const saveProjectYaml = async (state, opts) => {
   const stranded = slotsNeedingZip(state);
   if (stranded.length) {
     console.warn(
@@ -50,33 +50,34 @@ export const saveProjectYaml = (state) => {
   }
   const doc = serializeProject(state, { includeMedia: false });
   const text = dumpProjectYaml(doc);
-  downloadBlob(
+  await downloadBlob(
     new Blob([text], { type: 'text/yaml;charset=utf-8' }),
     slugFilename(projectBasename(state), 'grooves.yml'),
+    opts,
   );
 };
 
 /** Download portable archive (`.grooves.zip`) with project.yaml + attribution.md + media/. */
-export const saveProjectZip = async (state) => {
+export const saveProjectZip = async (state, opts) => {
   const blob = await packProjectZip(state);
-  downloadBlob(blob, slugFilename(projectBasename(state), 'grooves.zip'));
+  await downloadBlob(blob, slugFilename(projectBasename(state), 'grooves.zip'), opts);
 };
 
 /** Download drum pattern as Standard MIDI (`.mid`) — one Type-1 drums track. */
-export const saveProjectMidi = (state) => {
-  downloadBlob(midiBlob(state), slugFilename(projectBasename(state), 'mid'));
+export const saveProjectMidi = async (state, opts) => {
+  await downloadBlob(midiBlob(state), slugFilename(projectBasename(state), 'mid'), opts);
 };
 
 /** Download session as DAWproject (`.dawproject`) — Scenes/ClipSlots for Bitwig. */
-export const saveProjectDawproject = async (state) => {
+export const saveProjectDawproject = async (state, opts) => {
   const blob = await packDawproject(state);
-  downloadBlob(blob, slugFilename(projectBasename(state), 'dawproject'));
+  await downloadBlob(blob, slugFilename(projectBasename(state), 'dawproject'), opts);
 };
 
 /** Download drums kit as Bitwig/PreSonus `.multisample` (zones = row MIDI notes). */
-export const saveProjectMultisample = async (state) => {
+export const saveProjectMultisample = async (state, opts) => {
   const blob = await packMultisample(state);
-  downloadBlob(blob, slugFilename(`${projectBasename(state)}-drums`, 'multisample'));
+  await downloadBlob(blob, slugFilename(`${projectBasename(state)}-drums`, 'multisample'), opts);
 };
 
 const installXamplrKit = async (file, zip, meta, section) => {

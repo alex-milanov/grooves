@@ -31,29 +31,29 @@ import {
   confirmXamplrImport,
 } from '../util/project/save-load';
 
-const runSave = (formatId, state) => {
+const runSave = (formatId, state, opts) => {
   if (formatId === 'yaml') {
-    saveProjectYaml(state);
+    saveProjectYaml(state, opts).catch((err) => console.error('project yaml save failed:', err));
     return;
   }
   if (formatId === 'zip') {
-    saveProjectZip(state).catch((err) => console.error('project zip save failed:', err));
+    saveProjectZip(state, opts).catch((err) => console.error('project zip save failed:', err));
     return;
   }
   if (formatId === 'midi') {
-    try {
-      saveProjectMidi(state);
-    } catch (err) {
-      console.error('MIDI export failed:', err);
-    }
+    saveProjectMidi(state, opts).catch((err) => console.error('MIDI export failed:', err));
     return;
   }
   if (formatId === 'dawproject') {
-    saveProjectDawproject(state).catch((err) => console.error('DAWproject export failed:', err));
+    saveProjectDawproject(state, opts).catch((err) =>
+      console.error('DAWproject export failed:', err),
+    );
     return;
   }
   if (formatId === 'multisample') {
-    saveProjectMultisample(state).catch((err) => console.error('Multisample export failed:', err));
+    saveProjectMultisample(state, opts).catch((err) =>
+      console.error('Multisample export failed:', err),
+    );
   }
 };
 

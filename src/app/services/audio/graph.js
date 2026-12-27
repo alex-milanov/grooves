@@ -288,7 +288,10 @@ export const fadePartDrumsIn = (fromTime, untilTime, toGain = 1) => {
   }
 };
 
-export const resume = () => (context.state === 'suspended' ? context.resume() : Promise.resolve());
+export const resume = () =>
+  context.state === 'suspended' || context.state === 'interrupted'
+    ? context.resume()
+    : Promise.resolve();
 
 /**
  * Run `fn` immediately if the context is running; otherwise resume then run.

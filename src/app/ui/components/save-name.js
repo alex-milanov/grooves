@@ -1,7 +1,13 @@
 import { div, h2, p, button, label, input, span } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
-import { closeSaveDialog, patchSaveDialogName, setProjectName } from '../../state/project';
+import {
+  closeSaveDialog,
+  patchSaveDialogName,
+  setProjectName,
+  setSaveDialogStep,
+} from '../../state/project';
 import { defaultProjectName } from '../../util/project/name';
+import { hasNativeSaveFile } from '../../util/save-file-native';
 
 const FORMAT_EXT = {
   yaml: '.grooves.yml',
@@ -13,7 +19,7 @@ const FORMAT_EXT = {
 
 /**
  * @param {object} state
- * @param {(formatId: string, stateWithName: object) => void} onConfirm
+ * @param {(formatId: string, stateWithName: object, opts?: { action?: 'save'|'share' }) => void} onConfirm
  */
 export default (state, onConfirm) => {
   const dialog = state.ui?.saveDialog;
@@ -22,14 +28,108 @@ export default (state, onConfirm) => {
   const draft = dialog.name ?? '';
   const formatId = dialog.formatId;
   const extension = FORMAT_EXT[formatId] ?? '';
+  const filename = `${String(draft).trim() || defaultProjectName()}${extension}`;
+  const destinationStep = dialog.step === 'destination';
 
   const cancel = () => dispatch(closeSaveDialog);
 
-  const confirm = () => {
+  const finish = (action) => {
     const name = String(draft).trim() || defaultProjectName();
     dispatch((s) => setProjectName(name)(closeSaveDialog(s)));
-    onConfirm?.(formatId, { ...state, name });
+    onConfirm?.(formatId, { ...state, name }, { action });
   };
+
+  const confirmName = () => {
+    const name = String(draft).trim() || defaultProjectName();
+    if (hasNativeSaveFile()) {
+      dispatch((s) =>
+        setSaveDialogStep('destination')(setProjectName(name)(patchSaveDialogName(name)(s))),
+      );
+      return;
+    }
+    finish('save');
+  };
+
+  const cardChildren = destinationStep
+    ? [
+        h2('#save-name-title', 'Save or share'),
+        p(`${filename}`),
+        div('.save-dest-choices', [
+          button(
+            '.app-modal-btn.primary',
+            { props: { type: 'button' }, on: { click: () => finish('save') } },
+            'Save to files',
+          ),
+          button(
+            '.app-modal-btn.primary',
+            { props: { type: 'button' }, on: { click: () => finish('share') } },
+            'Share',
+          ),
+        ]),
+        div('.app-modal-actions', [
+          button(
+            '.app-modal-btn.secondary',
+            {
+              props: { type: 'button' },
+              on: { click: () => dispatch(setSaveDialogStep('name')) },
+            },
+            'Back',
+          ),
+          button(
+            '.app-modal-btn.secondary',
+            { props: { type: 'button' }, on: { click: cancel } },
+            'Cancel',
+          ),
+        ]),
+      ]
+    : [
+        h2('#save-name-title', 'Save as'),
+        p(
+          extension
+            ? `Name for the file (${extension} is added automatically).`
+            : 'Name for the file (extension is added automatically).',
+        ),
+        label('.save-name-field', [
+          span('.save-name-label', 'Name'),
+          input({
+            props: {
+              type: 'text',
+              value: draft,
+              autofocus: true,
+              'aria-label': 'Project name',
+            },
+            hook: {
+              insert: (vnode) => {
+                const el = vnode.elm;
+                if (!el || typeof el.focus !== 'function') return;
+                el.focus();
+                el.select?.();
+              },
+            },
+            on: {
+              input: (ev) => dispatch(patchSaveDialogName(ev.target.value)),
+              keydown: (ev) => {
+                if (ev.key === 'Enter') {
+                  ev.preventDefault();
+                  confirmName();
+                }
+              },
+            },
+          }),
+        ]),
+        div('.app-modal-actions', [
+          button(
+            '.app-modal-btn.secondary',
+            { props: { type: 'button' }, on: { click: cancel } },
+            'Cancel',
+          ),
+          button(
+            '.app-modal-btn.primary',
+            { props: { type: 'button' }, on: { click: confirmName } },
+            hasNativeSaveFile() ? 'Next' : 'Save',
+          ),
+        ]),
+      ];
 
   return div(
     '.app-modal.save-name-modal',
@@ -55,54 +155,7 @@ export default (state, onConfirm) => {
         {
           on: { click: (ev) => ev.stopPropagation() },
         },
-        [
-          h2('#save-name-title', 'Save as'),
-          p(
-            extension
-              ? `Name for the download file (${extension} is added automatically).`
-              : 'Name for the download file (extension is added automatically).',
-          ),
-          label('.save-name-field', [
-            span('.save-name-label', 'Name'),
-            input({
-              props: {
-                type: 'text',
-                value: draft,
-                autofocus: true,
-                'aria-label': 'Project name',
-              },
-              hook: {
-                insert: (vnode) => {
-                  const el = vnode.elm;
-                  if (!el || typeof el.focus !== 'function') return;
-                  el.focus();
-                  el.select?.();
-                },
-              },
-              on: {
-                input: (ev) => dispatch(patchSaveDialogName(ev.target.value)),
-                keydown: (ev) => {
-                  if (ev.key === 'Enter') {
-                    ev.preventDefault();
-                    confirm();
-                  }
-                },
-              },
-            }),
-          ]),
-          div('.app-modal-actions', [
-            button(
-              '.app-modal-btn.secondary',
-              { props: { type: 'button' }, on: { click: cancel } },
-              'Cancel',
-            ),
-            button(
-              '.app-modal-btn.primary',
-              { props: { type: 'button' }, on: { click: confirm } },
-              'Save',
-            ),
-          ]),
-        ],
+        cardChildren,
       ),
     ],
   );

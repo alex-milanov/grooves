@@ -1,6 +1,9 @@
 /** Browser download + file picker helpers for project save/load. */
 
-export const downloadBlob = (blob, filename) => {
+import { isCapacitorAndroid } from '../capacitor-env';
+import { exportNativeBlob, hasNativeSaveFile } from '../save-file-native';
+
+const downloadBlobInBrowser = (blob, filename) => {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.setAttribute('href', url);
@@ -11,6 +14,28 @@ export const downloadBlob = (blob, filename) => {
   a.remove();
   // Revoke after the browser has a chance to start the download.
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+};
+
+/**
+ * Save or share a blob. Desktop uses a browser download. Android Save opens
+ * the system create-document picker; Share opens the app chooser.
+ * @param {{ action?: 'save'|'share' }} [opts]
+ */
+export const downloadBlob = async (blob, filename, { action = 'save' } = {}) => {
+  if (hasNativeSaveFile()) {
+    const result = await exportNativeBlob(blob, filename, action);
+    if (result?.cancelled) {
+      console.info('Save cancelled:', filename);
+      return result;
+    }
+    console.info(action === 'share' ? 'Shared:' : 'Saved:', filename, result?.uri || '');
+    return result;
+  }
+  if (isCapacitorAndroid()) {
+    console.warn('[save] SaveFile plugin missing — rebuild/reinstall APK');
+  }
+  downloadBlobInBrowser(blob, filename);
+  return { saved: true };
 };
 
 const DEFAULT_ACCEPT = [

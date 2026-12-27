@@ -19,6 +19,7 @@ import sequencer from './services/sequencer';
 import waveform from './services/waveform';
 import mixer from './services/mixer';
 import mediaSession from './services/media-session';
+import backgroundAudio from './services/background-audio';
 import wakeLock from './services/wake-lock';
 import midi from './services/midi';
 import keyboard from './services/keyboard';
@@ -44,6 +45,7 @@ sequencer.start({ state$ });
 waveform.start({ state$ });
 mixer.start({ state$ });
 mediaSession.start({ state$ });
+backgroundAudio.start({ state$ });
 wakeLock.start({ state$ });
 midi.start({ state$ });
 keyboard.start({ state$ });
@@ -64,7 +66,8 @@ state$
   .subscribe((theme) => localStorage.setItem('boilerplate-theme', theme));
 
 // State changes patch immediately. Clock-driven visuals (playhead, rings, meter)
-// resample at 1/4 step; the sequencer scheduler still ticks every RAF.
+// resample at 1/4 step. The sequencer scheduler uses a timer clock so it can
+// keep lookahead going when animation frames pause on screen lock.
 let lastUiFrameAt = 0;
 const clockUi$ = frame().pipe(
   withLatestFrom(state$),
@@ -88,6 +91,7 @@ if (module.hot) {
     waveform.stop();
     mixer.stop();
     mediaSession.stop();
+    backgroundAudio.stop();
     wakeLock.stop();
     midi.stop();
     keyboard.stop();

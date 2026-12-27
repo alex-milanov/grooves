@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-27
+
+### Added
+
+- Session playback can continue with the phone screen locked. The sequencer schedules from a timer clock, Android starts a media-playback foreground service, and iOS declares the audio background mode
+- Android playback notification and lock screen show play, pause, and stop controls
+- Android Save opens the system file picker and writes the project, MIDI, DAWproject, or multisample file to the folder you choose. Browser blob downloads never reached shared storage, so Load Recents had nothing to show
+- After naming a file on Android, Save asks whether to save to files or share. Share opens the system chooser for Localsend, Telegram, Drive, and other apps
+
 ## [0.23.0] - 2026-12-27
 
 ### Added

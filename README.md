@@ -9,6 +9,8 @@ A browser-based drum sequencer prototype built on the iBlokz stack (Snabbdom, Rx
 - Step sequencer with configurable tracks, BPM, time signature, and resolution
 - Optional drum pads under the sequencer, plus keyboard pad triggers (`7 8 9 0`, `U I O P`, …), Space for play/pause, and R for record arm
 - Two-finger swipe left/right to switch workspaces
+- Playback can continue with the phone screen locked; Android shows play, pause, and stop on the notification and lock screen
+- Android Save can write to a chosen folder or share through Localsend, Telegram, and other apps
 - Sample library panel for browsing kits and assigning samples to tracks
 - Drop audio files from the desktop onto sequencer rows or loop slots (including the ghost add targets)
 - Track settings panel with per-track volume, mute, and a themed WaveSurfer waveform preview

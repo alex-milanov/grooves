@@ -148,7 +148,7 @@ ios_xcode_entry() {
   fi
 }
 
-# Cap 6 iOS Info.plist: mic prompt + HTTP live-reload / local networking.
+# Cap 6 iOS Info.plist: mic prompt, background audio, HTTP live-reload / local networking.
 ensure_ios_plist() {
   local plist="ios/App/App/Info.plist"
   if [ ! -f "$plist" ]; then
@@ -168,6 +168,12 @@ changed = False
 mic = "Grooves needs the microphone to record loops."
 if info.get("NSMicrophoneUsageDescription") != mic:
     info["NSMicrophoneUsageDescription"] = mic
+    changed = True
+
+modes = list(info.get("UIBackgroundModes") or [])
+if "audio" not in modes:
+    modes.append("audio")
+    info["UIBackgroundModes"] = modes
     changed = True
 
 ats = dict(info.get("NSAppTransportSecurity") or {})
@@ -556,6 +562,55 @@ if added:
 PY
 }
 
+# Android 14+ media playback while the screen is locked: foreground service + notification.
+ensure_android_background_audio() {
+  local manifest="android/app/src/main/AndroidManifest.xml"
+  if [ ! -f "$manifest" ]; then
+    return 0
+  fi
+  python3 - "$manifest" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding='utf-8').read()
+needed = [
+    'android.permission.FOREGROUND_SERVICE',
+    'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+    'android.permission.WAKE_LOCK',
+    'android.permission.POST_NOTIFICATIONS',
+]
+added = []
+for name in needed:
+    if name in text:
+        continue
+    line = f'    <uses-permission android:name="{name}" />\n'
+    if 'android.permission.INTERNET' in text:
+        text = text.replace(
+            '<uses-permission android:name="android.permission.INTERNET" />',
+            '<uses-permission android:name="android.permission.INTERNET" />\n' + line.rstrip('\n'),
+            1,
+        )
+    else:
+        text = text.replace('</manifest>', line + '</manifest>', 1)
+    added.append(name)
+
+service = '''        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+'''
+if 'android:name=".PlaybackService"' not in text:
+    if '</application>' not in text:
+        print(f'Warning: could not declare PlaybackService in {path}', file=sys.stderr)
+        sys.exit(1)
+    text = text.replace('</application>', service + '    </application>', 1)
+    added.append('PlaybackService')
+
+if added:
+    open(path, 'w', encoding='utf-8').write(text)
+    print(f'Added background audio ({", ".join(added)}) to {path}')
+PY
+}
+
 ANDROID_GRADLE_WRAPPER_TARGET=8.5
 ANDROID_AGP_TARGET=8.2.2
 
@@ -707,6 +762,7 @@ ensure_android_native_overlay() {
 patch_android_manifest() {
   ensure_android_cleartext
   ensure_android_record_audio
+  ensure_android_background_audio
 }
 
 # Stamp package.json version into the gitignored Cap android/ tree.

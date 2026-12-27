@@ -1,6 +1,6 @@
 import { distinctUntilChanged, map } from 'rxjs';
 import { resume } from './audio';
-import { sessionPause, sessionPlay, sessionStop } from '../state/transport';
+import { anySessionActivity, sessionPause, sessionPlay, sessionStop } from '../state/transport';
 
 /**
  * Bluetooth / OS media keys via Media Session (no HTMLAudioElement keep-alive).
@@ -102,11 +102,18 @@ const setMetadata = () => {
   }
 };
 
+const sessionStopped = (state) =>
+  !anySessionActivity(state) && (state.transport?.startTime ?? 0) <= 0;
+
 const syncFromState = (state) => {
-  const playing = !!state.transport?.playing;
-  if (playing) {
+  if (anySessionActivity(state)) {
     sessionArmed = true;
     setPlaybackState('playing');
+    return;
+  }
+  if (sessionStopped(state)) {
+    sessionArmed = false;
+    setPlaybackState('none');
     return;
   }
   if (sessionArmed) {
@@ -128,7 +135,7 @@ export const start = ({ state$ }) => {
   }
 
   state$Ref = state$;
-  sessionArmed = !!state$.getValue()?.transport?.playing;
+  sessionArmed = anySessionActivity(state$.getValue());
   lastActionAt = 0;
   const subs = [];
 
@@ -139,7 +146,10 @@ export const start = ({ state$ }) => {
   subs.push(
     state$
       .pipe(
-        map((s) => !!s.transport?.playing),
+        map(
+          (s) =>
+            `${anySessionActivity(s) ? 1 : 0}:${s.transport?.startTime ?? 0}:${s.transport?.playing ? 1 : 0}`,
+        ),
         distinctUntilChanged(),
       )
       .subscribe(() => {
