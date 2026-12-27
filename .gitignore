@@ -11,3 +11,6 @@ artifacts
 /android
 /ios
 .env
+riffs/
+# Generated launcher/splash bitmaps; init/build rewrite them from assets/icon/
+native/android/res/**/*.png

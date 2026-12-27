@@ -10,20 +10,25 @@ import {
 import { SAMPLES_SECTION } from '../../../util/library';
 import {
   ensureFreesoundInLibrary,
+  findFreesoundLeafById,
   freesoundPageUrl,
-  freesoundSampleName,
   FREESOUND_KIT,
   freesoundToken,
   loadFreesoundIntoCache,
+  resolveFreesoundLeafName,
   searchFreesound,
 } from '../../../util/freesound';
 import { freesoundAttribution, withSampleAttribution } from '../../../util/project/attribution';
 import { toggleUrlPreview } from '../../../util/side-pane-preview';
 import { playButton, waveNode } from './row-media';
 
-const assignFreesound = async (sample, { section, onAssign }) => {
+const assignFreesound = async (sample, { section, onAssign, state }) => {
   try {
-    const { kit, sample: name } = await loadFreesoundIntoCache(sample);
+    const leafName = resolveFreesoundLeafName(sample, {
+      library: state.library,
+      attribution: state.attribution,
+    });
+    const { kit, sample: name } = await loadFreesoundIntoCache(sample, leafName);
     dispatch((s) => ({
       ...s,
       library: ensureFreesoundInLibrary(s.library, section, name),
@@ -190,9 +195,9 @@ export default (state, { section = SAMPLES_SECTION, isAssigned, onAssign } = {})
       ? ul('.list.side-pane-list.freesound-list', [
           ...list.map((sample, index) => {
             const key = fsPreviewKey(sample);
-            const leafName = freesoundSampleName(sample);
+            const leafName = findFreesoundLeafById(state.attribution, sample.id);
             const assigned =
-              typeof isAssigned === 'function' && isAssigned(FREESOUND_KIT, leafName);
+              typeof isAssigned === 'function' && !!leafName && isAssigned(FREESOUND_KIT, leafName);
             return li(
               '.item.freesound-item.has-preview',
               {
@@ -206,7 +211,7 @@ export default (state, { section = SAMPLES_SECTION, isAssigned, onAssign } = {})
                     ev.preventDefault();
                     window.getSelection?.()?.removeAllRanges?.();
                     if (!onAssign || !sample.sound) return;
-                    assignFreesound(sample, { section: sec, onAssign });
+                    assignFreesound(sample, { section: sec, onAssign, state });
                   },
                 },
               },

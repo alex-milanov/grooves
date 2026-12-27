@@ -61,6 +61,8 @@ if [ "$DO_ANDROID" -eq 1 ]; then
   echo "Using Android SDK at $ANDROID_HOME"
   pnpm exec cap sync android
   patch_android
+  echo "Generating icons..."
+  pnpm run generate:icons
   ensure_android_gradle_for_jdk
 
   echo "Assembling debug APK..."
@@ -86,6 +88,8 @@ if [ "$DO_IOS" -eq 1 ]; then
   fi
   pnpm exec cap sync ios
   patch_ios
+  echo "Generating icons..."
+  pnpm run generate:icons
   pod_install_ios
   XC_ENTRY=$(ios_xcode_entry) || {
     echo "No ios/App Xcode project or workspace found after cap sync" >&2

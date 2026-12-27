@@ -332,6 +332,8 @@ prep_cap_android() {
   fi
   pnpm exec cap sync android
   patch_android
+  echo "Generating icons..."
+  pnpm run generate:icons
   ensure_android_gradle_for_jdk
 }
 
@@ -425,6 +427,8 @@ prep_cap_ios() {
   fi
   pnpm exec cap sync ios
   patch_ios
+  echo "Generating icons..."
+  pnpm run generate:icons
   pod_install_ios
 }
 

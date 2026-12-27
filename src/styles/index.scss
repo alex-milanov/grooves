@@ -33,17 +33,36 @@
 }
 
 html {
-  background-color: #0a0a0a;
+  background-color: #27252d;
   overflow-x: hidden;
   max-width: 100%;
 }
 
 body {
   margin: 0;
-  background-color: #0a0a0a;
+  background-color: #27252d;
   // Cap / notched phones: paint under the camera; pad UI via safe-area on .app
   min-height: 100%;
   min-height: 100dvh;
   overflow-x: hidden;
   max-width: 100%;
+}
+
+// Visible until Snabbdom replaces the body with the app shell.
+#boot-splash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #27252d;
+  z-index: 1000;
+
+  .boot-splash-mark {
+    width: min(36vw, 180px);
+    height: min(36vw, 180px);
+    background-color: #dcf7e1;
+    mask: url('../assets/logo.svg') center / contain no-repeat;
+    -webkit-mask: url('../assets/logo.svg') center / contain no-repeat;
+  }
 }

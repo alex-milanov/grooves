@@ -39,6 +39,7 @@ GitHub Pages and Android CI build with repo secret **`FS_TOKEN`** (same pattern 
 Thin Cap 6 shell — see [`planning/2026-12-05-01-android-cap-shell.md`](planning/2026-12-05-01-android-cap-shell.md).
 
 ```bash
+pnpm run generate:icons              # favicon, header mark, Android/iOS launcher + splash
 ./bin/init.sh --android              # once: deps + cap add + patch shell (native/android/)
 ./bin/init.sh --avd                  # once: API 30 AVD alcatel-6025d (720×1600, 3 GB, 4 cores)
 ./bin/start.sh --android             # HTTPS :37852 + HTTP :37853 + Cap live-reload

@@ -5,7 +5,7 @@
   top: auto;
   left: auto;
   right: auto;
-  z-index: 100;
+  z-index: 200;
   padding: 4px 12px 6px;
   background-color: transparent;
   @supports (color: color-mix(in srgb, white 50%, black)) {
@@ -214,6 +214,14 @@
 
     &:hover .handle {
       @include color-mix-tint(background, var(--app-btn-primary-bg), 22%);
+    }
+
+    &.save {
+      z-index: 230;
+
+      ul {
+        z-index: 230;
+      }
     }
 
     &.save .handle,

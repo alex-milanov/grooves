@@ -52,6 +52,8 @@ if [ "$DO_ANDROID" -eq 1 ] || [ "$DO_IOS" -eq 1 ]; then
   require_pnpm
   echo "Installing dependencies..."
   pnpm install
+  echo "Generating icons..."
+  pnpm run generate:icons
 fi
 
 if [ "$DO_AVD" -eq 1 ]; then
@@ -81,6 +83,7 @@ if [ "$DO_ANDROID" -eq 1 ]; then
     echo "Android platform already present (android/)."
   fi
   patch_android
+  pnpm run generate:icons
   ensure_android_gradle_for_jdk
   echo "Android ready."
   echo "  Dev (HMR):  ./bin/start.sh --android"
@@ -108,6 +111,7 @@ if [ "$DO_IOS" -eq 1 ]; then
     echo "iOS platform already present (ios/)."
   fi
   patch_ios
+  pnpm run generate:icons
   pod_install_ios
   echo "iOS ready."
   echo "  Dev (HMR):  ./bin/start.sh --ios"

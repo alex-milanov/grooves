@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-27
+
+### Added
+
+- App icon, favicon, Apple touch icon, and Android launcher use the G-play tile. Boot splash and Android splash screens use the shape-only mark on the same dark field. `pnpm run generate:icons` rebuilds those from `assets/icon/`; init and build run that step, and the resized Android PNGs stay out of git
+- Header logo is the shape-only mark, tinted with the theme text color
+
+### Changed
+
+- FreeSound assigns use the sample title as the library name. The id stays in attribution, and a name clash gets `_2`, `_3`, and so on
+- Landscape header has left padding and vertically centers the logo
+- Save menu stacks above the workspace strip
+
 ## [0.24.0] - 2026-12-27
 
 ### Added

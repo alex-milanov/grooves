@@ -10,6 +10,8 @@
   background-color: var(--app-bg-header-formed, rgba(0, 0, 0, 0.35));
   border-bottom: 1px solid var(--app-border, rgba(255, 255, 255, 0.08));
   backdrop-filter: blur(8px);
+  position: relative;
+  z-index: 1;
 }
 
 .workspaces-strip-tracks,
