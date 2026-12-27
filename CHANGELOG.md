@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-28
+
+### Added
+
+- Settings → MIDI lists every input with On/Off and a use picker: Generic, MPK mini MK4, or FS-1-WL. Known devices auto-assign on first detect, and a saved choice is kept by device name
+- BOSS FS-1-WL loop map: Left tap next slot / hold new slot; Center tap play-rec-overdub / hold clear selected slot; Right tap stop selected slot / hold clear all. Hold is about 600 ms
+
+### Changed
+
+- MIDI inputs are no longer exclusive. Each enabled port stays live with its own map
+
 ## [0.25.0] - 2026-12-27
 
 ### Added

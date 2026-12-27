@@ -87,6 +87,8 @@ export const dawControllers = {
   '1:77': { type: 'drums.toggleRecord', button: true },
 };
 
+export const buttons = {};
+
 export default {
   id,
   label,
@@ -95,6 +97,7 @@ export default {
   dblNotes,
   controllers,
   dawControllers,
+  buttons,
   BANK_A_NOTE_MIN,
   BANK_A_NOTE_MAX,
 };

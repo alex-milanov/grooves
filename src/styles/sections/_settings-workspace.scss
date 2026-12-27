@@ -237,12 +237,58 @@
 }
 
 .settings-pane.midi {
-  .settings-field select {
-    @include control-select;
+  .settings-midi-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45em;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .settings-midi-input {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: 0.55em;
+    min-width: 0;
+
+    &.disconnected,
+    &.disabled {
+      opacity: 0.62;
+    }
+
+    select {
+      @include control-select;
+      flex: 0 1 11em;
+      min-width: 8em;
+      border: 1px solid var(--app-input-border);
+      background: var(--app-input-bg);
+    }
+  }
+
+  .settings-midi-toggle {
+    @include btn-toggle;
+    flex: 0 0 auto;
+    min-width: 2.8em;
+    padding: 0.3em 0.55em;
+    font-size: 0.7em;
+  }
+
+  .settings-midi-name {
     flex: 1 1 auto;
     min-width: 0;
-    border: 1px solid var(--app-input-border);
-    background: var(--app-input-bg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75em;
+    @include text-shadow-label;
+  }
+
+  .settings-midi-status {
+    margin-left: 0.4em;
+    color: var(--app-text-muted);
+    font-size: 0.85em;
   }
 
   .settings-midi-legend {

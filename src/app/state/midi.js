@@ -1,16 +1,86 @@
-/** MIDI controller input state (devices stubs + selection). */
+/** MIDI controller input state (device stubs + per-input use). */
 
 import { obj } from 'iblokz-data';
 
-export const MIDI_INPUT_ANY = '-1';
-export const MIDI_SCHEME_MPK_MINI_IV = 'mpk-mini-iv';
+export const MIDI_USE_GENERIC = 'generic';
+export const MIDI_USE_MPK_MINI_IV = 'mpk-mini-iv';
+export const MIDI_USE_FS_1_WL = 'fs-1-wl';
+
+export const MIDI_USES = [
+  MIDI_USE_GENERIC,
+  MIDI_USE_MPK_MINI_IV,
+  MIDI_USE_FS_1_WL,
+];
+
+export const MIDI_USE_LABELS = {
+  [MIDI_USE_GENERIC]: 'Generic',
+  [MIDI_USE_MPK_MINI_IV]: 'MPK mini MK4',
+  [MIDI_USE_FS_1_WL]: 'FS-1-WL',
+};
+
+const STORAGE_KEY = 'grooves-midi-ports';
+
+/** Stable port key: Web MIDI ids can change across sessions, names usually do not. */
+export const midiPortKey = (input) =>
+  String(input?.name || input?.id || '').trim();
+
+export const detectMidiUse = (name = '') => {
+  if (/FS-1-WL/i.test(name)) return MIDI_USE_FS_1_WL;
+  if (/MPK Mini IV/i.test(name)) return MIDI_USE_MPK_MINI_IV;
+  return MIDI_USE_GENERIC;
+};
+
+const normalizeUse = (use) =>
+  MIDI_USES.includes(use) ? use : MIDI_USE_GENERIC;
+
+const normalizePort = (port, name) => ({
+  enabled: port?.enabled !== false,
+  use: normalizeUse(port?.use ?? detectMidiUse(name)),
+});
+
+export const readStoredMidiPorts = () => {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(parsed).map(([name, port]) => [name, normalizePort(port, name)]),
+    );
+  } catch (_) {
+    return {};
+  }
+};
+
+export const writeStoredMidiPorts = (ports = {}) => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(ports));
+  } catch (_) {
+    /* ignore quota / private mode */
+  }
+};
+
+/**
+ * Keep saved choices, and auto-assign a use the first time a name appears.
+ * Disconnected ports stay in the map so a later reconnect restores the same row.
+ */
+export const syncMidiPorts = (ports = {}, inputs = []) => {
+  const next = { ...ports };
+  inputs.forEach((input) => {
+    const key = midiPortKey(input);
+    if (!key || next[key]) return;
+    next[key] = { enabled: true, use: detectMidiUse(key) };
+  });
+  return next;
+};
 
 export const initialMidi = () => ({
   supported: null, // null | true | false
   accessError: null,
-  inputId: MIDI_INPUT_ANY,
-  scheme: MIDI_SCHEME_MPK_MINI_IV,
   devices: { inputs: [], outputs: [] },
+  ports: readStoredMidiPorts(),
 });
 
 const deviceStub = (d) => ({ id: d.id, name: d.name || d.id });
@@ -29,35 +99,58 @@ export const setMidiAccessError = (accessError) => (state) =>
     accessError: accessError ? String(accessError.message || accessError) : null,
   });
 
-/** Replace device stub lists from Web MIDI access (no live MIDIInput objects). */
+/** Replace device stub lists and auto-assign any newly seen input names. */
 export const connectMidiDevices =
   ({ inputs = [], outputs = [] }) =>
-  (state) =>
-    obj.patch(state, 'midi', {
-      ...(state.midi ?? initialMidi()),
+  (state) => {
+    const midi = state.midi ?? initialMidi();
+    const ports = syncMidiPorts(midi.ports, inputs);
+    writeStoredMidiPorts(ports);
+    return obj.patch(state, 'midi', {
+      ...midi,
       devices: {
         inputs: inputs.map(deviceStub),
         outputs: outputs.map(deviceStub),
       },
+      ports,
     });
+  };
 
-export const setMidiInputId = (inputId) => (state) =>
-  obj.patch(state, 'midi', {
-    ...(state.midi ?? initialMidi()),
-    inputId: inputId == null ? MIDI_INPUT_ANY : String(inputId),
-  });
+export const setMidiPortEnabled = (name, enabled) => (state) => {
+  const midi = state.midi ?? initialMidi();
+  const key = String(name || '').trim();
+  if (!key) return state;
+  const ports = {
+    ...midi.ports,
+    [key]: {
+      ...normalizePort(midi.ports?.[key], key),
+      enabled: !!enabled,
+    },
+  };
+  writeStoredMidiPorts(ports);
+  return obj.patch(state, 'midi', { ...midi, ports });
+};
 
-export const setMidiScheme = (scheme) => (state) =>
-  obj.patch(state, 'midi', {
-    ...(state.midi ?? initialMidi()),
-    scheme: scheme || MIDI_SCHEME_MPK_MINI_IV,
-  });
+export const setMidiPortUse = (name, use) => (state) => {
+  const midi = state.midi ?? initialMidi();
+  const key = String(name || '').trim();
+  if (!key) return state;
+  const ports = {
+    ...midi.ports,
+    [key]: {
+      ...normalizePort(midi.ports?.[key], key),
+      use: normalizeUse(use),
+    },
+  };
+  writeStoredMidiPorts(ports);
+  return obj.patch(state, 'midi', { ...midi, ports });
+};
 
-/** Prefer MPK Mini IV performance port (ignore DAW / Plugin / Din). */
-export const preferMidiInput = (inputs) =>
-  inputs.find((d) => /MPK Mini IV MIDI Port/i.test(d.name)) ??
-  inputs.find((d) => /MPK Mini IV/i.test(d.name) && !/DAW|Plugin|Software|Din/i.test(d.name)) ??
-  null;
+export const midiPortConfig = (state, input) => {
+  const key = midiPortKey(input);
+  const stored = state?.midi?.ports?.[key];
+  return stored ? normalizePort(stored, key) : { enabled: true, use: detectMidiUse(key) };
+};
 
 /**
  * Transport / screen controls live on DAW Port (or generic Software Control),
@@ -71,10 +164,16 @@ export default {
   setMidiSupported,
   setMidiAccessError,
   connectMidiDevices,
-  setMidiInputId,
-  setMidiScheme,
-  preferMidiInput,
+  setMidiPortEnabled,
+  setMidiPortUse,
+  midiPortConfig,
+  midiPortKey,
+  detectMidiUse,
+  syncMidiPorts,
   isMpkDawControlPort,
-  MIDI_INPUT_ANY,
-  MIDI_SCHEME_MPK_MINI_IV,
+  MIDI_USE_GENERIC,
+  MIDI_USE_MPK_MINI_IV,
+  MIDI_USE_FS_1_WL,
+  MIDI_USES,
+  MIDI_USE_LABELS,
 };

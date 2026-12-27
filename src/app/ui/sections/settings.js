@@ -18,10 +18,12 @@ import {
   setSettingsTab,
 } from '../../state/settings';
 import {
-  MIDI_INPUT_ANY,
-  MIDI_SCHEME_MPK_MINI_IV,
-  setMidiInputId,
-  setMidiScheme,
+  MIDI_USES,
+  MIDI_USE_LABELS,
+  midiPortConfig,
+  midiPortKey,
+  setMidiPortEnabled,
+  setMidiPortUse,
 } from '../../state/midi';
 import { getLoopsTrack, setLoopsInput } from '../../state/loops';
 import { getScheme, retryAccess } from '../../services/midi';
@@ -99,11 +101,34 @@ const recordingPane = (state) => {
   ]);
 };
 
-const midiPane = (state) => {
+const midiInputRows = (state) => {
   const midi = state.midi ?? {};
   const inputs = midi.devices?.inputs ?? [];
-  const scheme = getScheme(midi.scheme ?? MIDI_SCHEME_MPK_MINI_IV);
+  const ports = midi.ports ?? {};
+  const connected = new Set(inputs.map((input) => midiPortKey(input)));
+  return [
+    ...inputs.map((input) => ({
+      key: midiPortKey(input),
+      name: input.name || input.id,
+      connected: true,
+    })),
+    ...Object.keys(ports)
+      .filter((key) => key && !connected.has(key))
+      .map((key) => ({ key, name: key, connected: false })),
+  ];
+};
+
+const midiPane = (state) => {
+  const midi = state.midi ?? {};
   const supported = midi.supported;
+  const rows = midiInputRows(state);
+  const legendUses = [
+    ...new Set(
+      rows
+        .filter((row) => row.connected && midiPortConfig(state, row).enabled)
+        .map((row) => midiPortConfig(state, row).use),
+    ),
+  ];
 
   if (supported === false) {
     return div('.settings-pane.midi', [
@@ -126,46 +151,63 @@ const midiPane = (state) => {
 
   return div('.settings-pane.midi', [
     ...(supported == null ? [span('.settings-pane-blurb', 'Requesting MIDI access…')] : []),
-    label('.settings-field', [
-      span('.settings-field-label', 'Input'),
-      select(
-        {
-          props: {
-            value: midi.inputId ?? MIDI_INPUT_ANY,
-            'aria-label': 'MIDI input device',
-          },
-          on: {
-            change: (ev) => dispatch(setMidiInputId(ev.target.value)),
-          },
-        },
-        [
-          option({ props: { value: MIDI_INPUT_ANY } }, 'Any'),
-          ...inputs.map((d) => option({ props: { value: d.id } }, d.name || d.id)),
-        ],
+    rows.length
+      ? ul(
+          '.settings-midi-inputs',
+          rows.map((row) => {
+            const port = midiPortConfig(state, row);
+            return li(
+              '.settings-midi-input',
+              { class: { disconnected: !row.connected, disabled: !port.enabled } },
+              [
+                button(
+                  '.settings-midi-toggle',
+                  {
+                    class: { active: port.enabled },
+                    props: {
+                      type: 'button',
+                      'aria-pressed': String(port.enabled),
+                      'aria-label': `${port.enabled ? 'Disable' : 'Enable'} ${row.name}`,
+                    },
+                    on: { click: () => dispatch(setMidiPortEnabled(row.key, !port.enabled)) },
+                  },
+                  port.enabled ? 'On' : 'Off',
+                ),
+                span(
+                  '.settings-midi-name',
+                  [].concat(
+                    row.name,
+                    row.connected ? [] : [span('.settings-midi-status', 'offline')],
+                  ),
+                ),
+                select(
+                  {
+                    props: {
+                      value: port.use,
+                      'aria-label': `Use ${row.name} as`,
+                    },
+                    on: {
+                      change: (ev) => dispatch(setMidiPortUse(row.key, ev.target.value)),
+                    },
+                  },
+                  MIDI_USES.map((use) =>
+                    option({ props: { value: use } }, MIDI_USE_LABELS[use] || use),
+                  ),
+                ),
+              ],
+            );
+          }),
+        )
+      : span('.settings-pane-blurb', 'No MIDI inputs yet — connect a controller and grant MIDI access.'),
+    ...legendUses.map((use) =>
+      ul(
+        '.settings-midi-legend',
+        (getScheme(use).legend ?? []).map((line) => li(line)),
       ),
-    ]),
-    label('.settings-field', [
-      span('.settings-field-label', 'Scheme'),
-      select(
-        {
-          props: {
-            value: midi.scheme ?? MIDI_SCHEME_MPK_MINI_IV,
-            'aria-label': 'MIDI control scheme',
-          },
-          on: {
-            change: (ev) => dispatch(setMidiScheme(ev.target.value)),
-          },
-        },
-        [option({ props: { value: MIDI_SCHEME_MPK_MINI_IV } }, scheme.label || 'MPK mini IV')],
-      ),
-    ]),
-    ul(
-      '.settings-midi-legend',
-      (scheme.legend ?? []).map((line) => li(line)),
     ),
     span(
       '.settings-pane-blurb',
-      'Pads/keys/knobs: MIDI Port. Hardware Play/Rec: DAW Port (always listened). Arm Record, then play to punch steps.',
+      'Each input stays live. Known devices auto-assign; you can change the use or turn a port off.',
     ),
   ]);
 };

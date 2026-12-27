@@ -9,18 +9,20 @@ import { patch } from '../state';
 import {
   connectMidiDevices,
   isMpkDawControlPort,
-  MIDI_INPUT_ANY,
-  MIDI_SCHEME_MPK_MINI_IV,
-  preferMidiInput,
+  midiPortConfig,
+  MIDI_USE_FS_1_WL,
+  MIDI_USE_GENERIC,
+  MIDI_USE_MPK_MINI_IV,
   setMidiAccessError,
-  setMidiInputId,
   setMidiSupported,
 } from '../state/midi';
 import { getDrumsRows, patchDrumRowNested, toggleDrumsRecording } from '../state/drums';
 import { assignRowSample, selectRow, togglePanel } from '../state/sequencer';
 import { sessionStop, sessionTogglePlay } from '../state/transport';
 import {
+  addLoopSlot,
   assignLoopSample,
+  loopsClearAll,
   loopsSlotCount,
   loopBufferKey,
   patchSlotParam,
@@ -44,20 +46,28 @@ import { init as midiInit, parseMidiMsg } from '../util/midi';
 import { context, resume, samples } from './audio';
 import { previewDrumRow, runDrumHit } from './drum-hit';
 import mpkMiniIv from './midi/maps/mpk-mini-iv';
+import fs1Wl from './midi/maps/fs-1-wl';
+import generic from './midi/maps/generic';
 
 const SCHEMES = {
-  [MIDI_SCHEME_MPK_MINI_IV]: mpkMiniIv,
+  [MIDI_USE_MPK_MINI_IV]: mpkMiniIv,
+  [MIDI_USE_FS_1_WL]: fs1Wl,
+  [MIDI_USE_GENERIC]: generic,
 };
 
 const CC_THROTTLE_MS = 10;
 const DBL_MS = 250;
 const TRANSPORT_DEBOUNCE_MS = 350;
+const DEFAULT_HOLD_MS = 600;
 
 let state$Ref = null;
-let didAutoConnect = false;
 let lastTransportAt = 0;
+const holdTimers = new Map();
 
-const schemeOf = (state) => SCHEMES[state.midi?.scheme] ?? mpkMiniIv;
+const schemeOf = (state, input) => {
+  const use = midiPortConfig(state, input).use;
+  return SCHEMES[use] ?? generic;
+};
 
 const noteKey = (channel, number) => `${channel}:${number}`;
 const ccKey = (channel, controller) => `${channel}:${controller}`;
@@ -85,17 +95,32 @@ const acceptTransport = () => {
   return true;
 };
 
-const inputAllowed = (state, input) => {
-  // Transport buttons never appear on the performance MIDI Port — always hear DAW Port.
-  if (isMpkDawControlPort(input?.name)) return true;
-  const id = state.midi?.inputId ?? MIDI_INPUT_ANY;
-  return id === MIDI_INPUT_ANY || input?.id === id;
-};
+const inputAllowed = (state, input) => midiPortConfig(state, input).enabled;
 
 /** First drum row whose midi.note matches (wins over scheme loop bindings). */
 export const findRowByMidiNote = (state, noteNumber) => {
   const rows = getDrumsRows(state) ?? [];
   return rows.findIndex((row) => row?.midi?.note === noteNumber);
+};
+
+const selectedLoopSlot = (state) => {
+  const count = loopsSlotCount(state);
+  if (count <= 0) return null;
+  const cur = state.ui?.loops?.selectedSlot;
+  if (cur != null && cur >= 0 && cur < count) return cur;
+  dispatch(selectLoopSlot(0));
+  return 0;
+};
+
+const stepLoopSlot = (state, delta) => {
+  const count = loopsSlotCount(state);
+  if (count <= 0) return;
+  const cur = state.ui?.loops?.selectedSlot;
+  if (cur == null) {
+    dispatch(selectLoopSlot(0));
+    return;
+  }
+  dispatch(selectLoopSlot((cur + delta + count * 10) % count));
 };
 
 /** Prev/next selection in the active sequencer (drum row or loop slot). */
@@ -271,6 +296,38 @@ const runCommand = (state, cmd) => {
     case 'loops.clear':
       dispatch(slotClear(cmd.slot));
       return;
+    case 'loops.playRecSelected': {
+      const slot = selectedLoopSlot(state);
+      if (slot == null) return;
+      resume().then(() => dispatch(slotTogglePlayRec(slot)));
+      return;
+    }
+    case 'loops.stopSelected': {
+      const slot = selectedLoopSlot(state);
+      if (slot == null) return;
+      dispatch(slotStop(slot));
+      return;
+    }
+    case 'loops.clearSelected': {
+      const slot = selectedLoopSlot(state);
+      if (slot == null) return;
+      dispatch(slotClear(slot));
+      return;
+    }
+    case 'loops.nextSlot':
+      stepLoopSlot(state, 1);
+      return;
+    case 'loops.addSlot':
+      dispatch((s) => {
+        const before = loopsSlotCount(s);
+        const next = addLoopSlot(s);
+        const after = loopsSlotCount(next);
+        return after > before ? selectLoopSlot(after - 1)(next) : next;
+      });
+      return;
+    case 'loops.clearAll':
+      dispatch(loopsClearAll);
+      return;
     case 'drums.preview':
       runDrumHit(state, cmd.row);
       return;
@@ -345,12 +402,13 @@ const runCommand = (state, cmd) => {
 };
 
 const isBankAPad = (scheme, channel, number) =>
+  scheme.id === MIDI_USE_MPK_MINI_IV &&
   channel === 10 &&
   number >= (scheme.BANK_A_NOTE_MIN ?? 36) &&
   number <= (scheme.BANK_A_NOTE_MAX ?? 43);
 
-const handleNoteOn = (state, msg, { dbl = false } = {}) => {
-  const scheme = schemeOf(state);
+const handleNoteOn = (state, msg, input, { dbl = false } = {}) => {
+  const scheme = schemeOf(state, input);
   const number = msg.note?.number;
   const channel = msg.channel;
   if (number == null) return;
@@ -379,10 +437,51 @@ const handleNoteOn = (state, msg, { dbl = false } = {}) => {
   if (cmd) runCommand(state, { ...cmd, velocity: msg.velocity });
 };
 
-const handleController = (state, msg, inputName) => {
-  const scheme = schemeOf(state);
+const clearHoldTimers = () => {
+  holdTimers.forEach((timer) => clearTimeout(timer.id));
+  holdTimers.clear();
+};
+
+const buttonHoldKey = (input, channel, controller) =>
+  `${input?.id || input?.name || 'in'}:${channel}:${controller}`;
+
+/** Tap on short release; hold fires once the pedal stays down past the threshold. */
+const handleButton = (state, msg, input, scheme, binding) => {
+  const key = buttonHoldKey(input, msg.channel, msg.controller);
+  const pressed = msg.value > 0;
+  if (pressed) {
+    if (holdTimers.has(key)) return;
+    const holdMs = scheme.HOLD_MS ?? DEFAULT_HOLD_MS;
+    const timer = {
+      held: false,
+      id: setTimeout(() => {
+        let current = holdTimers.get(key);
+        if (!current) return;
+        current.held = true;
+        const latest = state$Ref?.getValue() ?? state;
+        if (binding.hold) runCommand(latest, binding.hold);
+      }, holdMs),
+    };
+    holdTimers.set(key, timer);
+    return;
+  }
+
+  const timer = holdTimers.get(key);
+  if (!timer) return;
+  clearTimeout(timer.id);
+  holdTimers.delete(key);
+  if (!timer.held && binding.tap) runCommand(state, binding.tap);
+};
+
+const handleController = (state, msg, input) => {
+  const scheme = schemeOf(state, input);
   const key = ccKey(msg.channel, msg.controller);
-  const fromDaw = isMpkDawControlPort(inputName);
+  const binding = scheme.buttons?.[key];
+  if (binding) {
+    handleButton(state, msg, input, scheme, binding);
+    return;
+  }
+  const fromDaw = scheme.id === MIDI_USE_MPK_MINI_IV && isMpkDawControlPort(input?.name);
   const cmd = fromDaw ? scheme.dawControllers?.[key] : scheme.controllers?.[key];
   if (!cmd) return;
   // Hardware transport buttons send press (127) + release (0).
@@ -397,8 +496,8 @@ export const start = ({ state$ }) => {
   stop();
 
   state$Ref = state$;
-  didAutoConnect = false;
   lastTransportAt = 0;
+  clearHoldTimers();
   let subs = [];
 
   const { devices$, msg$, supported } = midiInit();
@@ -418,20 +517,6 @@ export const start = ({ state$ }) => {
     devices$.subscribe({
       next: ({ inputs, outputs }) => {
         dispatch(connectMidiDevices({ inputs, outputs }));
-        const state = state$Ref?.getValue();
-        if (!state) return;
-        const preferred = preferMidiInput(inputs);
-        const inputId = state.midi?.inputId ?? MIDI_INPUT_ANY;
-        if (!didAutoConnect && inputId === MIDI_INPUT_ANY && preferred) {
-          didAutoConnect = true;
-          dispatch(setMidiInputId(preferred.id));
-        } else if (
-          inputId !== MIDI_INPUT_ANY &&
-          !inputs.some((d) => d.id === inputId) &&
-          preferred
-        ) {
-          dispatch(setMidiInputId(preferred.id));
-        }
       },
       error: (err) => {
         dispatch(setMidiAccessError(err));
@@ -455,7 +540,7 @@ export const start = ({ state$ }) => {
 
   subs.push(
     noteOn$.subscribe(({ msg, raw, state }) => {
-      handleNoteOn(state, msg, { dbl: false });
+      handleNoteOn(state, msg, raw.input, { dbl: false });
       console.debug('[midi]', formatMidiDebug(msg, raw.input?.name));
     }),
   );
@@ -474,26 +559,48 @@ export const start = ({ state$ }) => {
       )
       .subscribe(({ msg, raw, state }) => {
         console.debug('[midi] dbl', formatMidiDebug(msg, raw.input?.name));
-        handleNoteOn(state, msg, { dbl: true });
+        handleNoteOn(state, msg, raw.input, { dbl: true });
+      }),
+  );
+
+  const controller$ = parsed$.pipe(
+    filter(({ msg }) => msg.state === 'controller'),
+    share(),
+  );
+
+  subs.push(
+    controller$
+      .pipe(
+        filter(({ msg, raw, state }) => {
+          const scheme = schemeOf(state, raw.input);
+          return !!scheme.buttons?.[ccKey(msg.channel, msg.controller)];
+        }),
+      )
+      .subscribe(({ msg, raw, state }) => {
+        console.debug('[midi]', formatMidiDebug(msg, raw.input?.name));
+        handleController(state, msg, raw.input);
       }),
   );
 
   subs.push(
-    parsed$
+    controller$
       .pipe(
-        filter(({ msg }) => msg.state === 'controller'),
+        filter(({ msg, raw, state }) => {
+          const scheme = schemeOf(state, raw.input);
+          return !scheme.buttons?.[ccKey(msg.channel, msg.controller)];
+        }),
         throttleTime(CC_THROTTLE_MS),
       )
       .subscribe(({ msg, raw, state }) => {
         console.debug('[midi]', formatMidiDebug(msg, raw.input?.name));
-        handleController(state, msg, raw.input?.name);
+        handleController(state, msg, raw.input);
       }),
   );
 
   onStop = () => {
     subs.forEach((sub) => sub.unsubscribe());
+    clearHoldTimers();
     state$Ref = null;
-    didAutoConnect = false;
     onStop = () => {};
   };
 };
@@ -504,7 +611,10 @@ export const retryAccess = () => {
   start({ state$: state$Ref });
 };
 
-export const getScheme = (id = MIDI_SCHEME_MPK_MINI_IV) => SCHEMES[id] ?? mpkMiniIv;
+export const getScheme = (id = MIDI_USE_MPK_MINI_IV) => SCHEMES[id] ?? generic;
+
+export const listSchemes = () =>
+  [generic, mpkMiniIv, fs1Wl].map((scheme) => ({ id: scheme.id, label: scheme.label }));
 
 export default {
   start,
