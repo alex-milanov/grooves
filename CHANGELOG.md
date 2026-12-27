@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-27
+
+### Added
+
+- Two-finger swipe left/right switches workspaces in strip order: Drums, Loops, Mixer, Settings. The gesture stops at the ends and is ignored while a save or import dialog is open
+
+### Changed
+
+- Drum pad gap is `3em`
+
 ## [0.22.0] - 2026-12-27
 
 ### Added

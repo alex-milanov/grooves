@@ -22,6 +22,7 @@ import mediaSession from './services/media-session';
 import wakeLock from './services/wake-lock';
 import midi from './services/midi';
 import keyboard from './services/keyboard';
+import workspaceSwipe from './services/workspace-swipe';
 import audioGate from './services/audio-gate';
 import devices from './services/devices';
 
@@ -46,6 +47,7 @@ mediaSession.start({ state$ });
 wakeLock.start({ state$ });
 midi.start({ state$ });
 keyboard.start({ state$ });
+workspaceSwipe.start({ state$ });
 audioGate.start();
 devices.start({ state$ });
 startFileDropGuard();
@@ -89,6 +91,7 @@ if (module.hot) {
     wakeLock.stop();
     midi.stop();
     keyboard.stop();
+    workspaceSwipe.stop();
     audioGate.stop();
     devices.stop();
     stopFileDropGuard();
