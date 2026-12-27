@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-27
+
+### Added
+
+- Drums workspace can show a pad bank under the sequencer. A header toggle reveals it; it starts hidden. Pad count follows the row count: up to 5 pads stay on one line, then the bank wraps at 4 columns so 6 pads are 4+2. Pads are rounded squares in a centered group at 60% of the sequencer width. A hit plays the row sample and, when record is armed and the grid is running, writes the current step
+- Keyboard shortcuts: Space toggles session play/pause, R toggles drums record arm, and xAmplR pad keys (`7 8 9 0`, `U I O P`, `J K L ;`, `M , . /`) trigger the matching drum rows. Shortcuts are ignored while typing or when a save/import dialog is open
+
 ## [0.21.0] - 2026-12-26
 
 ### Added

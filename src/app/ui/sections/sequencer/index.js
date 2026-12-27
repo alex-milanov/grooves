@@ -2,12 +2,18 @@ import { main, h2, button, header, label, input, i } from 'iblokz-snabbdom-helpe
 import { dispatch } from 'iblokz-state';
 import { patch } from '../../../state';
 import { deselectRow, openLibraryPanel, selectRow, setRowCount } from '../../../state/sequencer';
-import { stepsPerBar, barCount, toggleMeasuresExpanded } from '../../../state/sequencer-measures';
+import {
+  stepsPerBar,
+  barCount,
+  toggleMeasuresExpanded,
+  togglePadsExpanded,
+} from '../../../state/sequencer-measures';
 import { drumsRowCount, isDrumsRecording, toggleDrumsRecording } from '../../../state/drums';
 import { DRUMS_TRACK_ID, trackTogglePlay, trackStop } from '../../../state/transport';
 import { getDrumsUiTiming } from '../../../services/sequencer';
 import measuresStrip from './measures-strip';
 import rowsView from './rows';
+import padsView from './pads';
 import rowSettings from './row-settings';
 
 let rowClickTimer = null;
@@ -53,12 +59,13 @@ const onRowDblClick = (row, ev) => {
   dispatch(openLibraryPanel(row));
 };
 
-export default (state) => {
+export default (state, { preview = false } = {}) => {
   const ui = drumsUi(state);
   const perBar = stepsPerBar(state);
   const bars = barCount(state);
   const rows = drumsRowCount(state);
   const expanded = !!ui.measuresExpanded;
+  const padsOpen = !!ui.padsExpanded;
   const storedBar = Math.min(bars - 1, Math.max(0, ui.currentBar ?? 0));
   const drumsTrack = state.tracks?.find((t) => t.id === DRUMS_TRACK_ID);
   const trackPlaying = !!drumsTrack?.transport?.playing;
@@ -173,6 +180,20 @@ export default (state) => {
           },
         }),
         button(
+          '.pads-expand.track-transport-btn',
+          {
+            class: { active: padsOpen },
+            props: {
+              type: 'button',
+              title: padsOpen ? 'Hide pads' : 'Show pads',
+              'aria-label': padsOpen ? 'Hide pads' : 'Show pads',
+              'aria-pressed': String(padsOpen),
+            },
+            on: { click: () => dispatch(togglePadsExpanded) },
+          },
+          [i(`.fa.${padsOpen ? 'fa-chevron-up' : 'fa-th'}`)],
+        ),
+        button(
           '.measures-expand.track-transport-btn',
           {
             class: { active: expanded },
@@ -205,6 +226,7 @@ export default (state) => {
         onRowClick,
         onRowDblClick,
       }),
+      !preview && padsOpen ? padsView(state, { rows }) : null,
     ]),
     rowSettings(state),
   ];

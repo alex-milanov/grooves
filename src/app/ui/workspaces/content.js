@@ -47,7 +47,7 @@ export const drumsWorkspace = (state, { preview = false } = {}) => {
   const row = state.ui?.drums?.selectedRow;
   const open = row != null && !!state.ui?.drums?.panels?.library;
   const assignment = row != null ? rowSample(getDrumsRows(state)[row]) : null;
-  const [editor, rowSettings] = sequencer(state);
+  const [editor, rowSettings] = sequencer(state, { preview });
 
   return div('.workspace-inner', [
     preview

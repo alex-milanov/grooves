@@ -21,6 +21,7 @@ import mixer from './services/mixer';
 import mediaSession from './services/media-session';
 import wakeLock from './services/wake-lock';
 import midi from './services/midi';
+import keyboard from './services/keyboard';
 import audioGate from './services/audio-gate';
 import devices from './services/devices';
 
@@ -44,6 +45,7 @@ mixer.start({ state$ });
 mediaSession.start({ state$ });
 wakeLock.start({ state$ });
 midi.start({ state$ });
+keyboard.start({ state$ });
 audioGate.start();
 devices.start({ state$ });
 startFileDropGuard();
@@ -86,6 +88,7 @@ if (module.hot) {
     mediaSession.stop();
     wakeLock.stop();
     midi.stop();
+    keyboard.stop();
     audioGate.stop();
     devices.stop();
     stopFileDropGuard();

@@ -16,22 +16,9 @@ import {
   setMidiInputId,
   setMidiSupported,
 } from '../state/midi';
-import {
-  getDrumsRows,
-  isDrumsRecording,
-  patchDrumRowNested,
-  rowSample,
-  toggleDrumsRecording,
-} from '../state/drums';
+import { getDrumsRows, patchDrumRowNested, toggleDrumsRecording } from '../state/drums';
 import { assignRowSample, selectRow, togglePanel } from '../state/sequencer';
-import { setMeasureStep } from '../state/sequencer-measures';
-import { midiVelocityToUnit } from '../util/step-event';
-import {
-  DRUMS_TRACK_ID,
-  isTrackScheduling,
-  sessionStop,
-  sessionTogglePlay,
-} from '../state/transport';
+import { sessionStop, sessionTogglePlay } from '../state/transport';
 import {
   assignLoopSample,
   loopsSlotCount,
@@ -54,8 +41,8 @@ import {
 } from '../util/library';
 import { fitLibraryLoopToSlot } from '../util/loop-tempo';
 import { init as midiInit, parseMidiMsg } from '../util/midi';
-import { context, play, resume, samples, whenRunning } from './audio';
-import { getDrumsRecordTiming } from './sequencer';
+import { context, resume, samples } from './audio';
+import { previewDrumRow, runDrumHit } from './drum-hit';
 import mpkMiniIv from './midi/maps/mpk-mini-iv';
 
 const SCHEMES = {
@@ -109,35 +96,6 @@ const inputAllowed = (state, input) => {
 export const findRowByMidiNote = (state, noteNumber) => {
   const rows = getDrumsRows(state) ?? [];
   return rows.findIndex((row) => row?.midi?.note === noteNumber);
-};
-
-const hasRunningGrid = (state) =>
-  isTrackScheduling(state, DRUMS_TRACK_ID) && (state.transport?.startTime ?? 0) > 0;
-
-const previewDrumRow = (state, row, gain = 1) => {
-  const assignment = rowSample(getDrumsRows(state)?.[row]);
-  if (!assignment) return;
-  const buffer = samples.get(samples.key(assignment.kit, assignment.sample));
-  if (!buffer) return;
-  // Play sync when context is already running — resume().then() added a microtask every hit.
-  whenRunning(() => {
-    play(buffer, context.currentTime, row, { preview: true, gain });
-  });
-};
-
-const runDrumHit = (state, row, { velocity } = {}) => {
-  const vel = midiVelocityToUnit(velocity ?? 127);
-  // Audio first — recording dispatch can sync a lot of UI/sequencer work before play.
-  previewDrumRow(state, row, vel);
-  if (vel <= 0) return;
-  if (isDrumsRecording(state) && hasRunningGrid(state)) {
-    // Audio-clock step (not UI/heard playhead) — matches jam-station; UI latency was early.
-    const timing = getDrumsRecordTiming(state);
-    if (timing?.playhead != null) {
-      const cell = vel >= 1 ? true : vel;
-      dispatch(setMeasureStep(timing.playBar, row, timing.playhead, cell));
-    }
-  }
 };
 
 /** Prev/next selection in the active sequencer (drum row or loop slot). */

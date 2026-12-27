@@ -375,4 +375,51 @@
       }
     }
   }
+
+  .drum-pads {
+    display: grid;
+    gap: 0.75em;
+    width: 60%;
+    margin-left: auto;
+    margin-right: auto;
+
+    .drum-pad {
+      @include btn-toggle;
+      position: relative;
+      box-sizing: border-box;
+      width: 100%;
+      height: 0;
+      // Square without `aspect-ratio` (Chrome 83).
+      padding: 0 0 100%;
+      overflow: hidden;
+      border-radius: 18%;
+      font-size: 0.7em;
+      touch-action: manipulation;
+      user-select: none;
+
+      .drum-pad-label {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.4em 0.5em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+
+      &:not(.assigned) {
+        color: var(--app-text-muted);
+      }
+
+      &.muted {
+        opacity: 0.45;
+      }
+    }
+  }
 }

@@ -32,6 +32,7 @@ export const initial = {
       /** { bar, row, step } while step-details strip is open. */
       stepDetails: null,
       measuresExpanded: false,
+      padsExpanded: false,
       panels: { library: false, settings: false },
     },
     loops: {

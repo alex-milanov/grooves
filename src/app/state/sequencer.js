@@ -32,6 +32,7 @@ export {
   clearCuedBar,
   selectMeasure,
   toggleMeasuresExpanded,
+  togglePadsExpanded,
   armDeleteBar,
   clearDeleteArmedBar,
 } from './sequencer-measures';

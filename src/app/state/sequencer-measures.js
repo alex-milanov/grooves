@@ -219,6 +219,11 @@ export const toggleMeasuresExpanded = (state) =>
     measuresExpanded: !drumsUi(state).measuresExpanded,
   });
 
+export const togglePadsExpanded = (state) =>
+  patchDrumsUi(state, {
+    padsExpanded: !drumsUi(state).padsExpanded,
+  });
+
 export const armDeleteBar = (bar) => (state) => {
   if (barCount(state) <= 1) return state;
   const deleteArmedBar = clampBar(state, bar);
