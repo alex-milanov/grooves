@@ -38,6 +38,7 @@ import dropdown, { caret } from '../../components/dropdown';
 import inputLevel from '../../components/input-level';
 import { fileDropOn, isDropHover } from '../../../util/file-drop';
 import { dropFilesOnLoopSlot } from '../../../util/drop-assign';
+import { loopSlotColumns } from '../../../util/phone-layout';
 
 let slotClickTimer = null;
 
@@ -106,125 +107,128 @@ const slotStrip = (state, index) => {
       on: fileDropOn(`loop-slot-${index}`, (files) => dropFilesOnLoopSlot(index, files)),
     },
     [
-    div('.loop-slot-select-wrap', [
+      div('.loop-slot-select-wrap', [
+        button(
+          '.loop-slot-select',
+          {
+            class: {
+              // Delete-arm is not a select — keep select chrome off while armed.
+              active: isSelected && !deleteArmed,
+              assigned: hasContent,
+              'delete-armed': deleteArmed,
+              'panel-library': isSelected && !deleteArmed && panels.library,
+              'panel-settings': isSelected && !deleteArmed && panels.settings,
+            },
+            props: {
+              type: 'button',
+              title: slot?.sample
+                ? `${slot.sample} · Hold: delete`
+                : isSelected
+                  ? 'Click: deselect · Double-click: library · Hold: delete'
+                  : 'Click: select · Double-click: library · Hold: delete',
+            },
+            on: {
+              pointerdown: (ev) => {
+                if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+                if (canDelete) {
+                  delay(`loop-${index}`, () => dispatch(armDeleteLoopSlot(index)));
+                }
+                if (
+                  state.ui?.loops?.deleteArmedSlot != null &&
+                  state.ui.loops.deleteArmedSlot !== index
+                ) {
+                  dispatch(clearDeleteArmedSlot);
+                }
+              },
+              pointerup: (ev) => {
+                if (hasDelay(`loop-${index}`) || !canDelete) onSlotClick(index, ev);
+                clearDelay(`loop-${index}`);
+              },
+              pointerleave: () => clearDelay(`loop-${index}`),
+              pointercancel: () => clearDelay(`loop-${index}`),
+              dblclick: (ev) => onSlotDblClick(index, ev),
+              contextmenu: (ev) => ev.preventDefault(),
+            },
+          },
+          slotLabel,
+        ),
+        deleteArmed
+          ? button(
+              '.loop-slot-delete',
+              {
+                props: {
+                  type: 'button',
+                  title: `Delete slot ${index + 1}`,
+                  'aria-label': `Delete slot ${index + 1}`,
+                },
+                on: {
+                  pointerdown: (ev) => ev.stopPropagation(),
+                  click: (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    clearSlotClickTimer();
+                    dispatch(removeLoopSlot(index));
+                  },
+                },
+              },
+              [i('.fa.fa-trash-o')],
+            )
+          : null,
+      ]),
       button(
-        '.loop-slot-select',
+        '.play-rec',
         {
           class: {
-            // Delete-arm is not a select — keep select chrome off while armed.
-            active: isSelected && !deleteArmed,
+            play: process === 'play',
+            record: process === 'record',
+            overdub: process === 'overdub',
             assigned: hasContent,
-            'delete-armed': deleteArmed,
-            'panel-library': isSelected && !deleteArmed && panels.library,
-            'panel-settings': isSelected && !deleteArmed && panels.settings,
+            'count-in': countIn,
+            'tempo-pulse': tempoPulse,
+          },
+          style: {
+            '--pgPercentage': String(pgPercentage),
+            ...(pulseTransform ? { transform: pulseTransform } : {}),
           },
           props: {
             type: 'button',
-            title: slot?.sample
-              ? `${slot.sample} · Hold: delete`
-              : isSelected
-                ? 'Click: deselect · Double-click: library · Hold: delete'
-                : 'Click: select · Double-click: library · Hold: delete',
+            title: hasContent ? 'Play / Overdub' : 'Record',
+            'aria-label': hasContent
+              ? `Play or overdub slot ${index + 1}`
+              : `Record slot ${index + 1}`,
+            'aria-pressed': String(hasContent),
           },
           on: {
-            pointerdown: (ev) => {
-              if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-              if (canDelete) {
-                delay(`loop-${index}`, () => dispatch(armDeleteLoopSlot(index)));
-              }
-              if (state.ui?.loops?.deleteArmedSlot != null && state.ui.loops.deleteArmedSlot !== index) {
-                dispatch(clearDeleteArmedSlot);
-              }
+            click: (ev) => {
+              ev.stopPropagation();
+              dispatch(slotTogglePlayRec(index));
             },
-            pointerup: (ev) => {
-              if (hasDelay(`loop-${index}`) || !canDelete) onSlotClick(index, ev);
-              clearDelay(`loop-${index}`);
-            },
-            pointerleave: () => clearDelay(`loop-${index}`),
-            pointercancel: () => clearDelay(`loop-${index}`),
-            dblclick: (ev) => onSlotDblClick(index, ev),
-            contextmenu: (ev) => ev.preventDefault(),
           },
         },
-        slotLabel,
+        [],
       ),
-      deleteArmed
-        ? button(
-            '.loop-slot-delete',
-            {
-              props: {
-                type: 'button',
-                title: `Delete slot ${index + 1}`,
-                'aria-label': `Delete slot ${index + 1}`,
-              },
-              on: {
-                pointerdown: (ev) => ev.stopPropagation(),
-                click: (ev) => {
-                  ev.preventDefault();
-                  ev.stopPropagation();
-                  clearSlotClickTimer();
-                  dispatch(removeLoopSlot(index));
-                },
-              },
+      button(
+        '.loop-slot-btn.stop',
+        {
+          props: {
+            type: 'button',
+            title: 'Stop slot · Double-click: clear',
+            'aria-label': `Stop slot ${index + 1}`,
+          },
+          on: {
+            click: (ev) => {
+              ev.stopPropagation();
+              dispatch(slotStop(index));
             },
-            [i('.fa.fa-trash-o')],
-          )
-        : null,
-    ]),
-    button(
-      '.play-rec',
-      {
-        class: {
-          play: process === 'play',
-          record: process === 'record',
-          overdub: process === 'overdub',
-          assigned: hasContent,
-          'count-in': countIn,
-          'tempo-pulse': tempoPulse,
-        },
-        style: {
-          '--pgPercentage': String(pgPercentage),
-          ...(pulseTransform ? { transform: pulseTransform } : {}),
-        },
-        props: {
-          type: 'button',
-          title: hasContent ? 'Play / Overdub' : 'Record',
-          'aria-label': hasContent
-            ? `Play or overdub slot ${index + 1}`
-            : `Record slot ${index + 1}`,
-          'aria-pressed': String(hasContent),
-        },
-        on: {
-          click: (ev) => {
-            ev.stopPropagation();
-            dispatch(slotTogglePlayRec(index));
+            dblclick: (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              dispatch(slotClear(index));
+            },
           },
         },
-      },
-      [],
-    ),
-    button(
-      '.loop-slot-btn.stop',
-      {
-        props: {
-          type: 'button',
-          title: 'Stop slot · Double-click: clear',
-          'aria-label': `Stop slot ${index + 1}`,
-        },
-        on: {
-          click: (ev) => {
-            ev.stopPropagation();
-            dispatch(slotStop(index));
-          },
-          dblclick: (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-            dispatch(slotClear(index));
-          },
-        },
-      },
-      [i('.fa.fa-stop')],
-    ),
+        [i('.fa.fa-stop')],
+      ),
     ],
   );
 };
@@ -244,6 +248,9 @@ export default (state) => {
   const inputMono = loopsTrack?.loop?.inputChannels === 'mono';
   const devices = (state.devices ?? []).filter((d) => d.kind === 'audioinput');
   const gainDb = state.settings?.recording?.inputGainDb ?? INPUT_GAIN_DB_DEFAULT;
+  const slotCount = loopsSlotCount(state);
+  const slotItems = slotCount + (slotCount < LOOPS_SLOT_MAX ? 1 : 0);
+  const slotCols = loopSlotColumns(slotItems, state);
 
   const inputItems = [
     {
@@ -356,9 +363,7 @@ export default (state) => {
           class: { active: inputMono },
           props: {
             type: 'button',
-            title: inputMono
-              ? 'Input: mono (tap for stereo)'
-              : 'Input: stereo (tap for mono)',
+            title: inputMono ? 'Input: mono (tap for stereo)' : 'Input: stereo (tap for mono)',
             'aria-label': inputMono ? 'Input mono' : 'Input stereo',
             'aria-pressed': String(inputMono),
           },
@@ -367,42 +372,49 @@ export default (state) => {
         [span('.loops-channels-label', inputMono ? 'M' : 'S')],
       ),
     ]),
-    div('.loop-slots', [
-      ...Array.from({ length: loopsSlotCount(state) }, (_, i) => slotStrip(state, i)),
-      loopsSlotCount(state) < LOOPS_SLOT_MAX
-        ? div(
-            '.loop-slot.ghost-add',
-            {
-              class: { 'drop-hover': isDropHover('loop-ghost') },
-              props: { title: 'Add slot · Drop audio to add and assign' },
-              on: fileDropOn('loop-ghost', (files) =>
-                dropFilesOnLoopSlot(0, files, { ghost: true }),
-              ),
-            },
-            [
-            button(
-              '.loop-slot-select.loop-slot-add',
+    div(
+      '.loop-slots',
+      {
+        // Inline columns: Chrome 83 ignores custom properties inside `repeat()`.
+        style: { gridTemplateColumns: `repeat(${slotCols}, auto)` },
+      },
+      [].concat(
+        Array.from({ length: slotCount }, (_, i) => slotStrip(state, i)),
+        slotCount < LOOPS_SLOT_MAX
+          ? div(
+              '.loop-slot.ghost-add',
               {
-                props: {
-                  type: 'button',
-                  title: 'Add slot',
-                  'aria-label': 'Add loop slot',
-                },
-                on: {
-                click: () =>
-                  dispatch((s) => {
-                    const cleared = clearDeleteArmedSlot(s);
-                    const next = addLoopSlot(cleared);
-                    const index = loopsSlotCount(next) - 1;
-                    return index >= 0 ? selectLoopSlot(index)(next) : next;
-                  }),
-                },
+                class: { 'drop-hover': isDropHover('loop-ghost') },
+                props: { title: 'Add slot · Drop audio to add and assign' },
+                on: fileDropOn('loop-ghost', (files) =>
+                  dropFilesOnLoopSlot(0, files, { ghost: true }),
+                ),
               },
-              '+',
-            ),
-            ],
-          )
-        : null,
-    ]),
+              [
+                button(
+                  '.loop-slot-select.loop-slot-add',
+                  {
+                    props: {
+                      type: 'button',
+                      title: 'Add slot',
+                      'aria-label': 'Add loop slot',
+                    },
+                    on: {
+                      click: () =>
+                        dispatch((s) => {
+                          const cleared = clearDeleteArmedSlot(s);
+                          const next = addLoopSlot(cleared);
+                          const index = loopsSlotCount(next) - 1;
+                          return index >= 0 ? selectLoopSlot(index)(next) : next;
+                        }),
+                    },
+                  },
+                  '+',
+                ),
+              ],
+            )
+          : [],
+      ),
+    ),
   ]);
 };

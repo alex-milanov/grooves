@@ -1,3 +1,6 @@
+import { setRecordLatencyPad } from './graph';
+import { setNativeCapturePad } from '../../util/pcm-capture-native';
+
 export {
   context,
   sampleTriggered$,
@@ -19,6 +22,8 @@ export {
   cancelAllScheduled,
   getOutputLatency,
   getRecordLatencyCompensation,
+  getRecordLatencyPad,
+  setRecordLatencyPad,
   rowGain,
 } from './graph';
 
@@ -31,6 +36,13 @@ export {
   decodeCapture,
   getNativeCaptureLatency,
 } from './recording';
+export { getNativeCapturePad, setNativeCapturePad } from '../../util/pcm-capture-native';
+
+/** Apply debug pad tweaks from state into the live audio modules. */
+export const syncLatencyPadsFromState = (state) => {
+  setRecordLatencyPad(state?.audio?.recordLatencyPad);
+  setNativeCapturePad(state?.audio?.nativeCapturePad);
+};
 export {
   attachInputMonitor,
   detachInputMonitor,

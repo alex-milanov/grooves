@@ -5,11 +5,13 @@
   --loop-slot-size: 6.5em;
 
   .loop-slots {
-    display: flex;
-    flex-flow: row wrap;
+    display: grid;
     gap: 1em;
     justify-content: center;
+    justify-items: center;
     align-items: flex-start;
+    align-self: center;
+    width: max-content;
   }
 
   .loop-slot {

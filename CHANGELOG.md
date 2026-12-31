@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-31
+
+### Added
+
+- Dev mode turns on with the HMR server, `?dev=1`, or a stored flag, and stays available on a later static load of the same origin. `?dev=0` turns it off
+- The right pane uses the same tabs as the left library pane. Inspector holds the existing row and slot settings. Debug appears in dev mode and shows session flags
+- Loops Debug shows detected output latency and sliders for the record pad, plus the native capture pad on Android
+
+### Changed
+
+- Phone portrait splits sequencer steps onto two rows and fills loop slots two per row, up to three. Landscape keeps four or five loop slots on one row, and six or more wrap with at most five per row
+- Wrapped sequencer steps keep their pill shape. The row label stays one step tall and sits in the middle, and the rows scale to the header width
+
+### Fixed
+
+- Rotating the phone refits the workspace
+- Switching Inspector and Debug rebuilds the waveform when that tab comes back
+
 ## [0.26.0] - 2026-12-28
 
 ### Added

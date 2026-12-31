@@ -3,6 +3,7 @@ import { context, vcf as createVcf } from 'iblokz-audio';
 import { resolveEdgeGain } from '../../util/routing';
 import { getRowParams } from '../../state/drums';
 import { getSlotParams } from '../../state/loops';
+import { RECORD_LATENCY_PAD_DEFAULT } from '../../state/audio';
 import { applyReverbBus, createReverbBus } from './reverb';
 
 export { context };
@@ -389,17 +390,33 @@ export const cancelAllScheduled = () => {
 export const getOutputLatency = (ctx = context) =>
   (ctx.baseLatency ?? 0) + (ctx.outputLatency ?? 0);
 
-/** Extra 100 ms pull-back on top of monitor latency for loop takes. */
-const RECORD_LATENCY_PAD = 0.1;
+const LATENCY_PAD_MAX = 0.5;
+
+let recordLatencyPad = RECORD_LATENCY_PAD_DEFAULT;
+
+const clampLatencyPad = (seconds) => {
+  const n = Number(seconds);
+  if (!Number.isFinite(n)) return RECORD_LATENCY_PAD_DEFAULT;
+  return Math.min(LATENCY_PAD_MAX, Math.max(0, n));
+};
+
+/** Current getUserMedia record pad (s). Debug slider can move this. */
+export const getRecordLatencyPad = () => recordLatencyPad;
+
+/** @param {number} seconds */
+export const setRecordLatencyPad = (seconds) => {
+  recordLatencyPad = clampLatencyPad(seconds);
+  return recordLatencyPad;
+};
 
 /**
- * Loop-record skip for getUserMedia: monitor latency plus a 100 ms pad.
- * Native capture uses its own 120 ms pad instead of this one.
+ * Loop-record skip for getUserMedia: monitor latency plus the record pad.
+ * Native capture uses its own pad instead of this one.
  * UI playheads stay on `getOutputLatency`; this value is for trimming takes.
  * @param {AudioContext} [ctx]
  * @returns {number}
  */
 export const getRecordLatencyCompensation = (ctx = context) =>
-  getOutputLatency(ctx) + RECORD_LATENCY_PAD;
+  getOutputLatency(ctx) + recordLatencyPad;
 
 export { rowGain } from '../../state/drums';

@@ -1,8 +1,9 @@
-import { aside, div, header, span, button, label, input, i } from 'iblokz-snabbdom-helpers';
+import { div, header, span, button, label, input, i } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
 import knob from '../../components/knob';
 import { previewLoopSlot } from '../../../services/waveform';
 import { getLoopSlot, getSlotParams, patchSlotParam, slotHasContent } from '../../../state/loops';
+import rightPane from '../../shared/right-pane';
 
 export default (state) => {
   const selectedSlot = state.ui?.loops?.selectedSlot;
@@ -12,30 +13,27 @@ export default (state) => {
   const params = getSlotParams(slot);
   const hasContent = slotHasContent(slot);
   const labelText =
-    slot?.sample ??
-    (selectedSlot != null ? `Slot ${selectedSlot + 1}` : 'No slot selected');
+    slot?.sample ?? (selectedSlot != null ? `Slot ${selectedSlot + 1}` : 'No slot selected');
 
   const patchParam = (path, value) => {
     if (selectedSlot == null) return;
     dispatch(patchSlotParam(selectedSlot, path, value));
   };
 
-  return aside(
-    '.settings.loop-slot-settings',
-    {
-      class: {
-        visible: settingsOpen,
-        muted: params.muted,
-        empty: !hasContent,
-      },
-      props: { 'aria-hidden': settingsOpen ? 'false' : 'true' },
-    },
-    [
+  return rightPane(state, {
+    open: settingsOpen,
+    muted: params.muted,
+    empty: !hasContent,
+    extraClass: 'loop-slot-settings',
+    settings: [
       header([span('.path', labelText)]),
-      div('.waveform-wrap', [
-        div('.waveform'),
-        !hasContent ? span('.waveform-empty', 'Record or assign a loop') : null,
-      ]),
+      div(
+        '.waveform-wrap',
+        [].concat(
+          [div('.waveform')],
+          !hasContent ? [span('.waveform-empty', 'Record or assign a loop')] : [],
+        ),
+      ),
       div('.controls', [
         button(
           '.preview-btn',
@@ -110,5 +108,5 @@ export default (state) => {
         }),
       ]),
     ],
-  );
+  });
 };

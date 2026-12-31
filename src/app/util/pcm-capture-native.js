@@ -5,12 +5,30 @@
  */
 
 import { context } from '../services/audio/graph';
+import { NATIVE_CAPTURE_PAD_DEFAULT } from '../state/audio';
 import { isCapacitorAndroid } from './capacitor-env';
 
 const RING_SECONDS = 0.08;
 const PROCESSOR_FRAMES = 512;
-/** Native extra pull-back; used instead of the 100 ms getUserMedia pad. */
-const NATIVE_CAPTURE_LATENCY = 0.12;
+const NATIVE_CAPTURE_PAD_MAX = 0.5;
+
+let nativeCapturePad = NATIVE_CAPTURE_PAD_DEFAULT;
+
+const clampNativePad = (seconds) => {
+  const n = Number(seconds);
+  if (!Number.isFinite(n)) return NATIVE_CAPTURE_PAD_DEFAULT;
+  return Math.min(NATIVE_CAPTURE_PAD_MAX, Math.max(0, n));
+};
+
+/** Configured native capture pad (s), even when capture is idle. */
+export const getNativeCapturePad = () => nativeCapturePad;
+
+/** @param {number} seconds */
+export const setNativeCapturePad = (seconds) => {
+  nativeCapturePad = clampNativePad(seconds);
+  if (active) captureLatency = nativeCapturePad;
+  return nativeCapturePad;
+};
 
 const nativePlugin = () => window.Capacitor?.Plugins?.PcmCapture;
 
@@ -170,7 +188,7 @@ export const createNativeInputStream = async ({ channels = 'stereo' } = {}) => {
     }
   };
 
-  captureLatency = NATIVE_CAPTURE_LATENCY;
+  captureLatency = nativeCapturePad;
   active = { stop };
   for (const track of stream.getAudioTracks()) {
     const nativeStop = track.stop.bind(track);

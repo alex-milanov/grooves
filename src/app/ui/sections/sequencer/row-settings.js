@@ -1,4 +1,4 @@
-import { aside, div, header, span, button, label, input, i } from 'iblokz-snabbdom-helpers';
+import { div, header, span, button, label, input, i } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
 import { previewCurrent } from '../../../services/waveform';
 import {
@@ -10,6 +10,7 @@ import {
   rowSample,
 } from '../../../state/drums';
 import knob from '../../components/knob';
+import rightPane from '../../shared/right-pane';
 
 export default (state) => {
   const { selectedRow, panels } = state.ui?.drums ?? {};
@@ -17,9 +18,7 @@ export default (state) => {
   const assignment = rowSample(row);
   const settingsOpen = selectedRow != null && !!panels?.settings;
   const params =
-    selectedRow != null
-      ? getRowParams(rowParamsMap(state), selectedRow)
-      : getRowParams({}, 0);
+    selectedRow != null ? getRowParams(rowParamsMap(state), selectedRow) : getRowParams({}, 0);
   const hasSample = hasRowSample(row);
 
   const sampleLabel = assignment?.sample ?? 'No sample assigned';
@@ -29,24 +28,19 @@ export default (state) => {
     dispatch(patchDrumRowNested(selectedRow, path, value));
   };
 
-  return aside(
-    '.settings',
-    {
-      class: {
-        visible: settingsOpen,
-        muted: params.muted,
-        empty: !hasSample,
-      },
-      props: {
-        'aria-hidden': settingsOpen ? 'false' : 'true',
-      },
-    },
-    [
+  return rightPane(state, {
+    open: settingsOpen,
+    muted: params.muted,
+    empty: !hasSample,
+    settings: [
       header([span('.path', sampleLabel)]),
-      div('.waveform-wrap', [
-        div('.waveform'),
-        !hasSample ? span('.waveform-empty', 'Assign a sample from the library') : null,
-      ]),
+      div(
+        '.waveform-wrap',
+        [].concat(
+          [div('.waveform')],
+          !hasSample ? [span('.waveform-empty', 'Assign a sample from the library')] : [],
+        ),
+      ),
       div('.controls', [
         button(
           '.preview-btn',
@@ -128,5 +122,5 @@ export default (state) => {
         }),
       ]),
     ],
-  );
+  });
 };

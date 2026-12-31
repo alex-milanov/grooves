@@ -30,6 +30,7 @@ import {
 import dropdown, { caret } from '../../components/dropdown';
 import { fileDropOn, isDropHover } from '../../../util/file-drop';
 import { dropFilesOnDrumRow } from '../../../util/drop-assign';
+import { stepColumns } from '../../../util/phone-layout';
 
 const list = (length) => new Array(length).fill(0);
 
@@ -213,6 +214,8 @@ export default (state, { rows, bar, stepsPerBar: perBar, playhead, onRowClick, o
   const ui = drumsUi(state);
   const panels = ui.panels ?? {};
   const canDelete = rows > 1;
+  const cols = stepColumns(perBar, state);
+  const wrapSteps = cols < perBar;
 
   return div('.rows', [
     ...list(rows).map((_, row) => {
@@ -227,7 +230,10 @@ export default (state, { rows, bar, stepsPerBar: perBar, playhead, onRowClick, o
         div(
           '.row',
           {
-            class: { 'drop-hover': isDropHover(`drum-row-${row}`) },
+            class: {
+              'drop-hover': isDropHover(`drum-row-${row}`),
+              'steps-wrapped': wrapSteps,
+            },
             on: fileDropOn(`drum-row-${row}`, (files) => dropFilesOnDrumRow(row, files)),
           },
           [].concat(
@@ -295,7 +301,14 @@ export default (state, { rows, bar, stepsPerBar: perBar, playhead, onRowClick, o
                   )
                 : null,
             ]),
-            list(perBar).map((_, step) => stepCell(state, bar, row, step, playhead)),
+            div(
+              '.row-steps',
+              {
+                class: { wrapped: wrapSteps },
+                style: wrapSteps ? { gridTemplateColumns: `repeat(${cols}, auto)` } : {},
+              },
+              list(perBar).map((_, step) => stepCell(state, bar, row, step, playhead)),
+            ),
           ),
         ),
         stepDetailsStrip(state, bar, row),

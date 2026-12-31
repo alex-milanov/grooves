@@ -255,6 +255,12 @@ const syncWaveform = (state) => {
       return;
     }
 
+    // Debug tab (or a closed pane) unmounts `.waveform` — drop the stale instance.
+    if (!document.querySelector(DRUMS_WAVE_SEL)) {
+      destroyWaveform();
+      return;
+    }
+
     const key = samples.key(assignment.kit, assignment.sample);
     if (ws && loadedKey === key && instanceInContainer(ws, DRUMS_WAVE_SEL)) {
       applyTheme();
@@ -286,6 +292,11 @@ const syncLoopWaveform = (state) => {
 
     const slot = getLoopSlot(s, selected);
     if (!slotHasContent(slot)) {
+      destroyLoopWaveform();
+      return;
+    }
+
+    if (!document.querySelector(LOOP_WAVE_SEL)) {
       destroyLoopWaveform();
       return;
     }
@@ -364,6 +375,7 @@ export const start = ({ state$ }) => {
           row: drumsUi(state).selectedRow,
           assignment: assignmentFor(state, drumsUi(state).selectedRow),
           theme: `${state.themeFamily}-${state.themeMode}`,
+          paneTab: state.ui?.rightPane?.tab,
         })),
         distinctUntilChanged(
           (a, b) =>
@@ -371,7 +383,8 @@ export const start = ({ state$ }) => {
             a.row === b.row &&
             a.assignment?.kit === b.assignment?.kit &&
             a.assignment?.sample === b.assignment?.sample &&
-            a.theme === b.theme,
+            a.theme === b.theme &&
+            a.paneTab === b.paneTab,
         ),
       )
       .subscribe(() => syncWaveform(state$.getValue())),
@@ -385,13 +398,15 @@ export const start = ({ state$ }) => {
           slot: state.ui?.loops?.selectedSlot,
           bufferKey: loopBufferKeyFor(state, state.ui?.loops?.selectedSlot),
           theme: `${state.themeFamily}-${state.themeMode}`,
+          paneTab: state.ui?.rightPane?.tab,
         })),
         distinctUntilChanged(
           (a, b) =>
             a.workspace === b.workspace &&
             a.slot === b.slot &&
             a.bufferKey === b.bufferKey &&
-            a.theme === b.theme,
+            a.theme === b.theme &&
+            a.paneTab === b.paneTab,
         ),
       )
       .subscribe(() => syncLoopWaveform(state$.getValue())),

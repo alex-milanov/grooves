@@ -9,6 +9,7 @@ import { initial } from './state';
 import { serializeTheme } from './util/theme';
 import { frame, uiFrameIntervalMs } from './util/time';
 import { rememberHmrUrlFromLocation } from './util/load-mode';
+import { rememberDevModeFromLocation } from './util/dev-mode';
 import startCssCompat from './util/css-compat';
 import { startFileDropGuard, stopFileDropGuard } from './util/file-drop';
 // services
@@ -26,6 +27,7 @@ import keyboard from './services/keyboard';
 import workspaceSwipe from './services/workspace-swipe';
 import audioGate from './services/audio-gate';
 import devices from './services/devices';
+import { syncLatencyPadsFromState } from './services/audio';
 
 // ui
 import ui from './ui';
@@ -33,6 +35,7 @@ import ui from './ui';
 startCssCompat();
 
 let state$ = init(initial);
+syncLatencyPadsFromState(state$.getValue());
 
 state$.pipe(distinctUntilChanged((a, b) => a.tracks === b.tracks && a.ui === b.ui));
 // .subscribe((s) => console.log('state', s));
@@ -54,6 +57,8 @@ audioGate.start();
 devices.start({ state$ });
 startFileDropGuard();
 
+// HMR / ?dev= — remember developer UI for this origin (web, Cap, later desktop)
+rememberDevModeFromLocation();
 // Cap: remember Parcel origin while on HMR so static→dev can return
 rememberHmrUrlFromLocation();
 
@@ -106,6 +111,9 @@ if (module.hot) {
   });
   module.hot.accept(function () {
     // Shape changes need a full reload; Parcel often forces one anyway.
-    if (module.hot.data?.state) dispatch(() => module.hot.data.state);
+    if (module.hot.data?.state) {
+      dispatch(() => module.hot.data.state);
+      syncLatencyPadsFromState(module.hot.data.state);
+    }
   });
 }

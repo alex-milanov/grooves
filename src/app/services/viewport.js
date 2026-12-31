@@ -44,12 +44,31 @@ const measureAvail = (wrapper) => {
 
 const isAnimating = () => !!state$Ref?.getValue()?.viewport?.animating;
 
+/** Scale wrapped sequencer rows to the header width without stretching step shape. */
+const syncSequencerRowsZoom = () => {
+  const seq = document.querySelector('.workspace .sequencer');
+  if (!seq) return;
+  seq.style.setProperty('--seq-rows-zoom', '1');
+  if (!seq.querySelector('.row.steps-wrapped')) return;
+  const header = seq.querySelector(':scope > header');
+  // `.rows` stretches to the header; measure the wrapped row's content width.
+  const row = seq.querySelector('.row.steps-wrapped');
+  if (!header || !row) return;
+  const headerW = header.offsetWidth;
+  const rowsW = row.offsetWidth;
+  if (rowsW > 0 && rowsW < headerW) {
+    seq.style.setProperty('--seq-rows-zoom', (headerW / rowsW).toFixed(4));
+  }
+};
+
 const fitWorkspace = () => {
   if (isAnimating()) return;
 
   const wrapper = document.querySelector('.workspace-wrapper');
   const content = document.querySelector('.workspace > *');
   if (!wrapper || !content) return;
+
+  syncSequencerRowsZoom();
 
   const bounds = measureWorkspace(content);
   if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
@@ -236,15 +255,7 @@ export const start = ({ state$ }) => {
     const width = Math.round(vv?.width ?? window.innerWidth);
     const height = Math.round(vv?.height ?? window.innerHeight);
     const size =
-      width >= 1200
-        ? 'xl'
-        : width >= 992
-          ? 'lg'
-          : width >= 768
-            ? 'md'
-            : width >= 576
-              ? 'sm'
-              : 'xs';
+      width >= 1200 ? 'xl' : width >= 992 ? 'lg' : width >= 768 ? 'md' : width >= 576 ? 'sm' : 'xs';
     dispatch((s) => ({
       ...s,
       viewport: {
@@ -281,10 +292,7 @@ export const start = ({ state$ }) => {
   );
 
   subs.push(
-    merge(
-      fromEvent(document, 'fullscreenchange'),
-      fromEvent(document, 'webkitfullscreenchange'),
-    )
+    merge(fromEvent(document, 'fullscreenchange'), fromEvent(document, 'webkitfullscreenchange'))
       .pipe(startWith(null))
       .subscribe(() => dispatch(patch(['viewport', 'fullscreen'], isFullscreen()))),
   );
@@ -333,6 +341,7 @@ export const start = ({ state$ }) => {
             rows: drums?.rows?.length,
             steps: stepsPerBar(s) || drums?.pattern?.steps,
             width: s.viewport?.screen?.width,
+            height: s.viewport?.screen?.height,
             activeWorkspace: s.ui?.activeWorkspace,
             stripOpen: s.ui?.workspacesStripOpen,
             settingsTab: s.settings?.tab,
@@ -349,6 +358,7 @@ export const start = ({ state$ }) => {
             a.rows === b.rows &&
             a.steps === b.steps &&
             a.width === b.width &&
+            a.height === b.height &&
             a.activeWorkspace === b.activeWorkspace &&
             a.stripOpen === b.stripOpen &&
             a.settingsTab === b.settingsTab,
@@ -382,10 +392,12 @@ export const start = ({ state$ }) => {
     bootFitWorkspace();
     const fonts = document.fonts;
     if (fonts?.ready) {
-      fonts.ready.then(() => {
-        observeWorkspace();
-        scheduleFit();
-      }).catch(() => {});
+      fonts.ready
+        .then(() => {
+          observeWorkspace();
+          scheduleFit();
+        })
+        .catch(() => {});
     }
   });
 

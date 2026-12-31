@@ -1,6 +1,7 @@
 /**
  * Cap load mode: bundled static assets vs Parcel HMR URL.
  *
+ * This is the Cap load source, not developer UI — see `dev-mode.js` (`isDevMode`).
  * HMR→static: KeepInWebView.loadStatic recreates Activity with server.url stripped.
  * Static→HMR: KeepInWebView.navigate to the stored Parcel URL (native prefs).
  */

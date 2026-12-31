@@ -9,6 +9,7 @@ import { initialSettings } from './settings';
 import { initialMidi } from './midi';
 import { initialAudio } from './audio';
 import { initialSidePane } from './side-pane';
+import { initialRightPane } from './right-pane';
 import { initialFreesound } from './freesound';
 
 const ROW_COUNT = 4;
@@ -23,6 +24,7 @@ export const initial = {
       path: ['library', 'samples'],
     },
     sidePane: initialSidePane(),
+    rightPane: initialRightPane(),
     drums: {
       selectedRow: null,
       currentBar: 0,
