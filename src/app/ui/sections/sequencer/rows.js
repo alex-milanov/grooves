@@ -30,9 +30,37 @@ import {
 import dropdown, { caret } from '../../components/dropdown';
 import { fileDropOn, isDropHover } from '../../../util/file-drop';
 import { dropFilesOnDrumRow } from '../../../util/drop-assign';
-import { stepColumns } from '../../../util/phone-layout';
 
 const list = (length) => new Array(length).fill(0);
+
+const screenSize = (state) => ({
+  width: state.viewport?.screen?.width ?? 0,
+  height: state.viewport?.screen?.height ?? 0,
+});
+
+/**
+ * Phone-sized surface. Landscape width can exceed 900px, so use the short side
+ * once the viewport has a real size.
+ */
+const isPhoneSurface = (state) => {
+  const { width, height } = screenSize(state);
+  if (width > 0 && height > 0) return Math.min(width, height) <= 600;
+  return !!state.viewport?.mobile;
+};
+
+const isPhonePortrait = (state) => {
+  if (!isPhoneSurface(state)) return false;
+  const { width, height } = screenSize(state);
+  if (width <= 0 || height <= 0) return true;
+  return height >= width;
+};
+
+/** Portrait phones split a bar onto two step rows; other layouts keep one row. */
+const stepColumns = (perBar, state) => {
+  const n = Math.max(1, perBar);
+  if (isPhonePortrait(state)) return Math.ceil(n / 2);
+  return n;
+};
 
 const shorten = (name, max = 14) => (name.length > max ? `${name.slice(0, max - 1)}…` : name);
 

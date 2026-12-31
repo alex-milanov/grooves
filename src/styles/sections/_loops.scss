@@ -6,12 +6,22 @@
 
   .loop-slots {
     display: grid;
+    // Literal repeat(): Chrome 83 ignores custom properties inside repeat().
+    grid-template-columns: repeat(4, auto);
     gap: 1em;
     justify-content: center;
     justify-items: center;
     align-items: flex-start;
     align-self: center;
     width: max-content;
+
+    @media (max-width: 767px) {
+      grid-template-columns: repeat(3, auto);
+    }
+
+    @media (max-width: 575px) {
+      grid-template-columns: repeat(2, auto);
+    }
   }
 
   .loop-slot {

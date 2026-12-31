@@ -38,7 +38,6 @@ import dropdown, { caret } from '../../components/dropdown';
 import inputLevel from '../../components/input-level';
 import { fileDropOn, isDropHover } from '../../../util/file-drop';
 import { dropFilesOnLoopSlot } from '../../../util/drop-assign';
-import { loopSlotColumns } from '../../../util/phone-layout';
 
 let slotClickTimer = null;
 
@@ -249,8 +248,6 @@ export default (state) => {
   const devices = (state.devices ?? []).filter((d) => d.kind === 'audioinput');
   const gainDb = state.settings?.recording?.inputGainDb ?? INPUT_GAIN_DB_DEFAULT;
   const slotCount = loopsSlotCount(state);
-  const slotItems = slotCount + (slotCount < LOOPS_SLOT_MAX ? 1 : 0);
-  const slotCols = loopSlotColumns(slotItems, state);
 
   const inputItems = [
     {
@@ -374,10 +371,6 @@ export default (state) => {
     ]),
     div(
       '.loop-slots',
-      {
-        // Inline columns: Chrome 83 ignores custom properties inside `repeat()`.
-        style: { gridTemplateColumns: `repeat(${slotCols}, auto)` },
-      },
       [].concat(
         Array.from({ length: slotCount }, (_, i) => slotStrip(state, i)),
         slotCount < LOOPS_SLOT_MAX

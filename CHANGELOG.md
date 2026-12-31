@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-31
+
+### Changed
+
+- Loop slots wrap from viewport width: 4 per row, 3 at 767px and below, and 2 at 575px and below. Extra slots, including the ghost +, go on the next row
+
 ## [0.27.0] - 2026-12-31
 
 ### Added
