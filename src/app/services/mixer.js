@@ -18,6 +18,7 @@ const loopSlotMix = (loopsTrack) =>
     return {
       volume: params.volume,
       muted: params.muted,
+      pan: params.pan,
       cutoff: params.vcf.cutoff,
       resonance: params.vcf.resonance,
       reverb: params.sends.reverb,
@@ -53,6 +54,7 @@ const sameRowParams = (a, b) => {
     return (
       pa.volume === pb.volume &&
       pa.muted === pb.muted &&
+      pa.pan === pb.pan &&
       pa.vcf.cutoff === pb.vcf.cutoff &&
       pa.vcf.resonance === pb.vcf.resonance &&
       pa.sends.reverb === pb.sends.reverb &&
@@ -74,6 +76,7 @@ const sameLoopMix = (a, b) => {
     return (
       slot.volume === other.volume &&
       slot.muted === other.muted &&
+      slot.pan === other.pan &&
       slot.cutoff === other.cutoff &&
       slot.resonance === other.resonance &&
       slot.reverb === other.reverb &&

@@ -5,6 +5,8 @@ export { DRUMS_TRACK_ID };
 export const DEFAULT_ROW_PARAMS = {
   volume: 0.85,
   muted: false,
+  /** 0 = left, 0.5 = center, 1 = right. */
+  pan: 0.5,
   // Open filter by default — jam-station's 0.64 dulls one-shots/loops.
   vcf: { cutoff: 1, resonance: 0 },
   sends: { reverb: 0, delay: 0 },
@@ -36,6 +38,7 @@ export const createDrumRow = (index, sample = null) => ({
   sample, // { kit, file } | null
   volume: DEFAULT_ROW_PARAMS.volume,
   muted: DEFAULT_ROW_PARAMS.muted,
+  pan: DEFAULT_ROW_PARAMS.pan,
   inserts: { vcf: { ...DEFAULT_ROW_PARAMS.vcf } },
   sends: { ...DEFAULT_ROW_PARAMS.sends },
 });
@@ -120,6 +123,7 @@ export const rowParamsMap = (state) => {
     map[i] = {
       volume: row.volume ?? DEFAULT_ROW_PARAMS.volume,
       muted: row.muted ?? DEFAULT_ROW_PARAMS.muted,
+      pan: row.pan ?? DEFAULT_ROW_PARAMS.pan,
       vcf: { ...DEFAULT_ROW_PARAMS.vcf, ...row.inserts?.vcf },
       sends: { ...DEFAULT_ROW_PARAMS.sends, ...row.sends },
     };

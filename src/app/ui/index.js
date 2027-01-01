@@ -25,6 +25,7 @@ import {
   saveProjectDawproject,
   saveProjectMidi,
   saveProjectMultisample,
+  saveProjectBounce,
   saveProjectYaml,
   saveProjectZip,
   cancelXamplrImport,
@@ -54,6 +55,10 @@ const runSave = (formatId, state, opts) => {
     saveProjectMultisample(state, opts).catch((err) =>
       console.error('Multisample export failed:', err),
     );
+    return;
+  }
+  if (formatId === 'bounce') {
+    saveProjectBounce(state, opts).catch((err) => console.error('Bounce export failed:', err));
   }
 };
 

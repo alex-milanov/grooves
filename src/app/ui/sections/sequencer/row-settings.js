@@ -84,9 +84,28 @@ export default (state) => {
               step: 0.01,
               value: params.volume,
               disabled: !hasSample,
+              'aria-label': 'Row volume',
             },
             on: {
               input: (ev) => patchParam(['volume'], Number(ev.target.value)),
+            },
+          }),
+        ]),
+        label('.balance-label', [
+          span('Bal'),
+          input({
+            props: {
+              type: 'range',
+              min: 0,
+              max: 1,
+              step: 0.01,
+              value: params.pan,
+              disabled: !hasSample,
+              title: 'Left / right balance',
+              'aria-label': 'Row left right balance',
+            },
+            on: {
+              input: (ev) => patchParam(['pan'], Number(ev.target.value)),
             },
           }),
         ]),

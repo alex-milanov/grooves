@@ -37,6 +37,7 @@ const rowDoc = (row) => ({
     row.sample?.kit && row.sample?.file ? { kit: row.sample.kit, file: row.sample.file } : null,
   volume: row.volume,
   muted: !!row.muted,
+  pan: row.pan ?? 0.5,
   inserts: {
     vcf: {
       cutoff: row.inserts?.vcf?.cutoff ?? 1,
@@ -121,6 +122,7 @@ const serializeLoopSlot = (slot, index, { includeMedia }) => {
     duration: slot.duration ?? 0,
     volume: params.volume ?? 0.85,
     muted: !!params.muted,
+    pan: params.pan ?? 0.5,
     inserts: {
       vcf: {
         cutoff: params.vcf?.cutoff ?? 1,
@@ -261,6 +263,7 @@ const applyRow = (rowDoc, index) => ({
       : null,
   volume: rowDoc.volume ?? 0.85,
   muted: !!rowDoc.muted,
+  pan: rowDoc.pan ?? 0.5,
   inserts: {
     vcf: {
       cutoff: rowDoc.inserts?.vcf?.cutoff ?? 1,
@@ -322,6 +325,7 @@ const applyLoopSlot = (slotDoc, index) => {
     params: {
       volume: slotDoc.volume ?? 0.85,
       muted: !!slotDoc.muted,
+      pan: slotDoc.pan ?? 0.5,
       vcf: {
         cutoff: slotDoc.inserts?.vcf?.cutoff ?? 1,
         resonance: slotDoc.inserts?.vcf?.resonance ?? 0,

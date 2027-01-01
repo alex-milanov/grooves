@@ -183,7 +183,7 @@ export const collectLoopExportSlots = (state) => {
         durationSec,
         volume: params.volume ?? 0.85,
         muted: !!params.muted,
-        pan: 0.5,
+        pan: params.pan ?? 0.5,
         vcf: { ...params.vcf },
         sends: { ...params.sends },
       };

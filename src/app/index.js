@@ -34,7 +34,9 @@ import ui from './ui';
 
 startCssCompat();
 
-let state$ = init(initial);
+const bootState =
+  typeof module !== 'undefined' && module.hot?.data?.state ? module.hot.data.state : initial;
+let state$ = init(bootState);
 syncLatencyPadsFromState(state$.getValue());
 
 state$.pipe(distinctUntilChanged((a, b) => a.tracks === b.tracks && a.ui === b.ui));
@@ -92,7 +94,7 @@ if (module.hot) {
     viewport.stop();
     library.stop();
     loops.stop();
-    sequencer.stop();
+    sequencer.stop({ keepTransport: true });
     waveform.stop();
     mixer.stop();
     mediaSession.stop();

@@ -17,6 +17,8 @@ const defaultPanels = () => ({ library: false, settings: false });
 export const DEFAULT_SLOT_PARAMS = {
   volume: 0.85,
   muted: false,
+  /** 0 = left, 0.5 = center, 1 = right. */
+  pan: 0.5,
   // Open filter by default — jam-station's 0.64 dulls one-shots/loops.
   vcf: { cutoff: 1, resonance: 0 },
   sends: { reverb: 0, delay: 0 },

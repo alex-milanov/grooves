@@ -51,7 +51,10 @@ let cueBoundaryAt = null;
 let cueTargetBar = null;
 let cueUiHoldStep = null;
 /** Measure played by audio cycle 0. */
-let barAtCycle0 = 0;
+let barAtCycle0 =
+  typeof module !== 'undefined' && module.hot?.data?.barAtCycle0 != null
+    ? module.hot.data.barAtCycle0
+    : 0;
 /** Cap pattern-edit reschedules while a slider/knob is moving. */
 const RESCHEDULE_THROTTLE_MS = 16;
 let rescheduleTimer = null;
@@ -456,7 +459,10 @@ const reset = () => {
 const anchorTransportStart = (state) => {
   const now = context.currentTime;
   const loop = getActiveLoopCycle(state);
-  barAtCycle0 = drumsUi(state).currentBar ?? 0;
+  const existing = sessionStartTime(state);
+  const resumeLiveGrid = existing > 0 && existing <= now;
+
+  if (!resumeLiveGrid) barAtCycle0 = drumsUi(state).currentBar ?? 0;
 
   if (loop) {
     const start = transportStartFromLoopPhase(loop.startedAt, now);
@@ -467,13 +473,16 @@ const anchorTransportStart = (state) => {
     const intoBar = bar > 0 ? Math.max(0, bar - remaining) : 0;
     const nearEnd = bar > 0 && remaining <= bar * CYCLE_EDGE;
     const nearStart = bar > 0 && intoBar <= bar * CYCLE_EDGE;
-    if (!nearEnd && !nearStart && remaining > 0.001) fadePartDrumsIn(now, nextBar, 1);
-    else setPartDrumsGain(1);
+    if (!resumeLiveGrid && !nearEnd && !nearStart && remaining > 0.001) {
+      fadePartDrumsIn(now, nextBar, 1);
+    } else {
+      setPartDrumsGain(1);
+    }
     return start;
   }
   setPartDrumsGain(1);
-  const existing = sessionStartTime(state);
-  if (existing > now + 0.001) return existing;
+  // Future: cold-start downbeat. Past: live grid, including an HMR resume.
+  if (existing > 0) return existing;
   const start = nextTransportStart(now);
   patchStartTime(start);
   return start;
@@ -529,7 +538,7 @@ const drumsTransportKey = (state) => {
 };
 
 let onStop = () => {};
-export const stop = () => onStop();
+export const stop = (opts) => onStop(opts);
 
 export const start = ({ state$ }) => {
   let subs = [];
@@ -637,12 +646,24 @@ export const start = ({ state$ }) => {
       }),
   );
 
-  onStop = () => {
+  onStop = ({ keepTransport = false } = {}) => {
     state$Ref = null;
-    reset();
+    if (keepTransport) {
+      clearRescheduleQueue();
+      cancelAllScheduled();
+      latestCycle = -1;
+    } else {
+      reset();
+    }
     subs.forEach((sub) => sub.unsubscribe());
     subs = [];
   };
 };
+
+if (typeof module !== 'undefined' && module.hot) {
+  module.hot.dispose((data) => {
+    data.barAtCycle0 = barAtCycle0;
+  });
+}
 
 export default { start, stop };

@@ -1,6 +1,6 @@
 import { context } from 'iblokz-audio';
 
-const WORKLET_NAME = 'grooves-fdn';
+export const FDN_WORKLET_NAME = 'grooves-fdn';
 
 let workletReady = null;
 
@@ -9,8 +9,11 @@ const setParam = (param, value) => {
   param.value = value;
 };
 
+/** Parcel-resolved URL for the classic FDN processor script. */
+export const fdnWorkletUrl = () => new URL('./fdn-processor.js', import.meta.url);
+
 /** Higher Decay darkens the tail. */
-const dampingFromDecay = (decay) => {
+export const dampingFromDecay = (decay) => {
   const t = Math.min(1, Math.max(0, (Math.max(0.1, decay) - 0.1) / 7.9));
   return 0.15 + t * 0.7;
 };
@@ -21,7 +24,7 @@ export const loadReverbWorklet = () => {
     workletReady = Promise.reject(new Error('AudioWorklet is unavailable'));
     return workletReady;
   }
-  const url = new URL('./fdn-processor.js', import.meta.url);
+  const url = fdnWorkletUrl();
   workletReady = context.audioWorklet.addModule(url).catch((err) => {
     // HMR can reload this module after the processor is already registered.
     if (String(err?.message ?? err).includes('already')) return;
@@ -33,7 +36,7 @@ export const loadReverbWorklet = () => {
 const attachWorklet = (bus) => {
   if (bus.node || bus.failed) return;
   try {
-    const node = new AudioWorkletNode(context, WORKLET_NAME, {
+    const node = new AudioWorkletNode(context, FDN_WORKLET_NAME, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [2],

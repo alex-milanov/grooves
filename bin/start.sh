@@ -277,18 +277,24 @@ start_parcel() {
   local port="$2"
   local hmr_host="$3"
   local pid_var="$4"
-  # Separate caches: sharing .parcel-cache between HTTPS (LAN + HMR_SECURE/wss)
-  # and Cap HTTP (127.0.0.1 + ws) can bake wss://LAN:37853 into the Cap client.
+  # Separate caches and dist dirs. A shared dist lets the Cap HTTP build overwrite
+  # the HTTPS bundle with HMR_SECURE=false, so https://localhost opens ws:// and dies.
   local cache_dir=".parcel-cache-${scheme}"
+  local dist_dir=".parcel-dist-${scheme}"
   # Ignore package.json / lockfile so version bumps don't full-reload the session.
   # Parcel takes one comma-separated --watch-ignore value (space-separated becomes entries!).
   # Restart Parcel after real dep/script changes.
   local -a args=(
     serve --target default --host 0.0.0.0 --port "$port"
-    --hmr-host "$hmr_host" --hmr-port "$port"
+    --hmr-port "$port"
     --cache-dir "$cache_dir"
+    --dist-dir "$dist_dir"
     --watch-ignore package.json,pnpm-lock.yaml
   )
+  # Empty hmr_host: Parcel runtime uses location.hostname, so localhost stays on localhost.
+  if [ -n "$hmr_host" ]; then
+    args+=(--hmr-host "$hmr_host")
+  fi
   if [ "$scheme" = https ]; then
     args+=(--https)
   fi
@@ -296,13 +302,14 @@ start_parcel() {
   printf -v "$pid_var" '%s' "$!"
 }
 
-# Desktop Parcel --hmr-host (LAN browsers). Cap live-reload host is separate (CAP_LR_HOST).
+# Desktop HTTPS HMR host. Empty means the page hostname (localhost / 127.0.0.1 / LAN).
+# Pinning the LAN IP makes https://localhost open wss://LAN, which fails: Parcel's
+# HTTPS cert is only issued for localhost, 127.0.0.1, and 0.0.0.0.
 resolve_desktop_hmr_host() {
   if [ -n "${CAP_DEV_HOST:-}" ]; then
     echo "$CAP_DEV_HOST"
     return 0
   fi
-  detect_lan_ip || true
 }
 
 # Cap WebView live-reload host. Prefer 127.0.0.1 + adb reverse (secure context / mic).
@@ -452,10 +459,6 @@ if [ "$DO_IOS" -eq 1 ]; then
 fi
 
 DESKTOP_HMR_HOST="$(resolve_desktop_hmr_host || true)"
-if [ -z "$DESKTOP_HMR_HOST" ]; then
-  DESKTOP_HMR_HOST=127.0.0.1
-  echo "No LAN IP detected — desktop HMR host is 127.0.0.1 (local clients only)."
-fi
 
 CAP_LR_HOST=127.0.0.1
 CAP_HTTP_HMR_HOST=127.0.0.1
@@ -465,7 +468,7 @@ if { [ "$DO_ANDROID" -eq 1 ] || [ "$DO_IOS" -eq 1 ]; } && [ "$DO_HMR" -eq 1 ]; t
 fi
 
 echo "Starting Parcel:"
-echo "  Desktop HTTPS  https://127.0.0.1:${PARCEL_HTTPS_PORT} (hmr-host ${DESKTOP_HMR_HOST})"
+echo "  Desktop HTTPS  https://127.0.0.1:${PARCEL_HTTPS_PORT} (hmr-host ${DESKTOP_HMR_HOST:-page host})"
 echo "  Cap HTTP       http://127.0.0.1:${PARCEL_PORT} (hmr-host ${CAP_HTTP_HMR_HOST})"
 if { [ "$DO_ANDROID" -eq 1 ] || [ "$DO_IOS" -eq 1 ]; } && [ "$DO_HMR" -eq 1 ]; then
   echo "  Cap WebView    http://${CAP_LR_HOST}:${PARCEL_PORT}/"

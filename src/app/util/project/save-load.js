@@ -27,6 +27,11 @@ import { downloadBlob, pickFile, slugFilename } from './io';
 import { packDawproject } from './dawproject';
 import { midiBlob } from './midi';
 import { packMultisample } from './multisample';
+import { renderBounce } from '../../services/bounce';
+import { bufferToWav } from '../buffer-to-wav';
+import { bufferToAiff } from '../buffer-to-aiff';
+import { bufferToOgg } from '../encode-ogg';
+import { bounceFormat, clampBounceMeasures } from '../bounce-length';
 import { projectBasename } from './name';
 import { dumpProjectYaml } from './yaml';
 import { loadProjectFile, missingDrumSamples, packProjectZip } from './zip';
@@ -78,6 +83,21 @@ export const saveProjectDawproject = async (state, opts) => {
 export const saveProjectMultisample = async (state, opts) => {
   const blob = await packMultisample(state);
   await downloadBlob(blob, slugFilename(`${projectBasename(state)}-drums`, 'multisample'), opts);
+};
+
+/** Render drums + loops and download WAV, OGG, or AIFF. */
+export const saveProjectBounce = async (state, opts) => {
+  const dialog = state.ui?.saveDialog ?? {};
+  const measures = clampBounceMeasures(dialog.measures, state);
+  const format = bounceFormat(dialog.bounceFormat);
+  const buffer = await renderBounce(state, measures);
+  const blob =
+    format.id === 'aiff'
+      ? bufferToAiff(buffer)
+      : format.id === 'ogg'
+        ? await bufferToOgg(buffer)
+        : bufferToWav(buffer);
+  await downloadBlob(blob, slugFilename(projectBasename(state), format.ext), opts);
 };
 
 const installXamplrKit = async (file, zip, meta, section) => {

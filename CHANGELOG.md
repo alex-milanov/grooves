@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2027-01-01
+
+### Added
+
+- Save → Bounce mixes drums and loops for a chosen number of measures and downloads WAV, OGG, or AIFF. The dialog shows the rendered length. Suggested length is at least 4 measures, or the longer of the sequencer pattern and the longest filled loop
+- Inspector has a left/right balance slider next to volume for drum rows and loop slots. Center is the default, and the value is saved with the project
+
+### Fixed
+
+- HMR while playing keeps the session clock, loop phase, sample buffers, and audio graph, so drums and loops resume on the same grid
+- Desktop HTTPS HMR follows the page host. Cap HTTP and desktop HTTPS write separate Parcel dist dirs, so the HTTP bundle cannot overwrite the HTTPS one with `ws://` HMR
+
 ## [0.27.1] - 2026-12-31
 
 ### Changed

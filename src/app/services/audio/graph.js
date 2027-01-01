@@ -15,6 +15,15 @@ const nodeRegistry = new Map();
 const edgeGains = new Map();
 let wired = false;
 
+const restoreGraph = (data) => {
+  if (!data?.nodeRegistry) return;
+  data.nodeRegistry.forEach((entry, id) => nodeRegistry.set(id, entry));
+  data.edgeGains?.forEach((gain, id) => edgeGains.set(id, gain));
+  wired = !!data.wired;
+};
+
+if (typeof module !== 'undefined' && module.hot?.data) restoreGraph(module.hot.data);
+
 const removeScheduled = (entry) => {
   const i = scheduled.indexOf(entry);
   if (i !== -1) scheduled.splice(i, 1);
@@ -54,7 +63,10 @@ const ensureNode = (def, mixer) => {
     case 'fader': {
       const gain = context.createGain();
       gain.gain.value = 0.85;
-      entry = { def, input: gain, output: gain, row: def.row };
+      const panner = context.createStereoPanner();
+      panner.pan.value = 0;
+      gain.connect(panner);
+      entry = { def, input: gain, output: panner, panner, row: def.row };
       break;
     }
     case 'part-fader': {
@@ -125,6 +137,13 @@ const setGain = (param, value) => {
   param.value = value;
 };
 
+/** Map stored 0–1 pan (0.5 center) onto StereoPanner's −1…1. */
+const panToStereo = (pan) => {
+  const n = Number(pan);
+  const ui = Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.5;
+  return ui * 2 - 1;
+};
+
 const updateEdgeGains = (routing, rowParams, drumsChannel, loopSlots) => {
   routing.edges.forEach((edge) => {
     const gain = getEdgeGain(edge.id);
@@ -190,8 +209,11 @@ export const syncRowMixer = (rowParams, rows) => {
   for (let row = 0; row < rows; row++) {
     const params = getRowParams(rowParams, row);
     const fader = nodeRegistry.get(`row-${row}-fader`) ?? nodeRegistry.get(`track-${row}-fader`);
-    if (fader?.output) {
-      setGain(fader.output.gain, params.muted ? 0 : params.volume);
+    if (fader?.input) {
+      setGain(fader.input.gain, params.muted ? 0 : params.volume);
+    }
+    if (fader?.panner) {
+      setGain(fader.panner.pan, panToStereo(params.pan));
     }
     const vcfNode = nodeRegistry.get(`row-${row}-vcf`) ?? nodeRegistry.get(`track-${row}-vcf`);
     syncVcf(vcfNode, params.vcf);
@@ -203,8 +225,11 @@ export const syncLoopSlotMixer = (slots) => {
   for (let slot = 0; slot < slots.length; slot++) {
     const params = getSlotParams(slots[slot]);
     const fader = nodeRegistry.get(`loop-${slot}-fader`);
-    if (fader?.output) {
-      setGain(fader.output.gain, params.muted ? 0 : params.volume);
+    if (fader?.input) {
+      setGain(fader.input.gain, params.muted ? 0 : params.volume);
+    }
+    if (fader?.panner) {
+      setGain(fader.panner.pan, panToStereo(params.pan));
     }
     const vcfNode = nodeRegistry.get(`loop-${slot}-vcf`);
     syncVcf(vcfNode, params.vcf);
@@ -420,3 +445,11 @@ export const getRecordLatencyCompensation = (ctx = context) =>
   getOutputLatency(ctx) + recordLatencyPad;
 
 export { rowGain } from '../../state/drums';
+
+if (typeof module !== 'undefined' && module.hot) {
+  module.hot.dispose((data) => {
+    data.nodeRegistry = nodeRegistry;
+    data.edgeGains = edgeGains;
+    data.wired = wired;
+  });
+}

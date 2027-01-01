@@ -112,6 +112,12 @@ const SAVE_FORMATS = [
     label: 'Multisample',
     title: 'Drum kit for Bitwig/PreSonus (.multisample): one zone per assigned row.',
   },
+  { separator: true },
+  {
+    id: 'bounce',
+    label: 'Bounce',
+    title: 'Mix drums and loops to WAV, OGG, or AIFF for a chosen number of measures.',
+  },
 ];
 
 const langOption = (code) =>

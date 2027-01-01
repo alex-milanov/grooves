@@ -1,5 +1,6 @@
 import { applyProjectDocument } from '../util/project/document';
 import { defaultProjectName } from '../util/project/name';
+import { bounceFormat, clampBounceMeasures, suggestedBounceMeasures } from '../util/bounce-length';
 
 /** Apply a parsed grooves-project document to state. */
 export const loadProject = (doc) => applyProjectDocument(doc);
@@ -19,6 +20,12 @@ export const openSaveDialog = (formatId) => (state) => {
         formatId,
         name: existing || defaultProjectName(),
         step: 'name',
+        ...(formatId === 'bounce'
+          ? {
+              measures: suggestedBounceMeasures(state),
+              bounceFormat: 'wav',
+            }
+          : {}),
       },
     },
   };
@@ -31,6 +38,29 @@ export const patchSaveDialogName = (name) => (state) => {
     ui: {
       ...state.ui,
       saveDialog: { ...state.ui.saveDialog, name },
+    },
+  };
+};
+
+export const patchSaveDialogBounce = (patch) => (state) => {
+  if (state.ui?.saveDialog?.formatId !== 'bounce') return state;
+  const next = {
+    ...state.ui.saveDialog,
+    ...patch,
+    measures:
+      patch.measures != null
+        ? clampBounceMeasures(patch.measures, state)
+        : state.ui.saveDialog.measures,
+    bounceFormat:
+      patch.bounceFormat != null
+        ? bounceFormat(patch.bounceFormat).id
+        : state.ui.saveDialog.bounceFormat,
+  };
+  return {
+    ...state,
+    ui: {
+      ...state.ui,
+      saveDialog: next,
     },
   };
 };
