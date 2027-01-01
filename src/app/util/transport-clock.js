@@ -33,6 +33,18 @@ export const beatsPerBar = (transport) => {
 /** One quarter-note beat at the current BPM. */
 export const beatSeconds = (transport) => 60 / (transport?.bpm ?? 120);
 
+/**
+ * Seconds for one notated beat — the time-signature denominator.
+ * BPM stays in quarter notes, so 7/8 clicks are eighths, not quarters.
+ */
+export const meterBeatSeconds = (transport) => {
+  const den = parseInt(transport?.timeSignature?.[1], 10) || 4;
+  return beatSeconds(transport) * (den > 0 ? 4 / den : 1);
+};
+
+/** Notated beats in one bar — the time-signature numerator. */
+export const meterBeatsPerBar = (transport) => parseInt(transport?.timeSignature?.[0], 10) || 4;
+
 /** One notated bar from time signature (4/4 → four quarter-note beats). */
 export const barSeconds = (transport) => beatSeconds(transport) * beatsPerBar(transport);
 

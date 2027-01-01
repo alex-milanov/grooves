@@ -2,6 +2,7 @@ import { div, button, label, input, i, span } from 'iblokz-snabbdom-helpers';
 import { dispatch } from 'iblokz-state';
 import { patch } from '../state';
 import { sessionTogglePlay, sessionStop, anySessionActivity } from '../state/transport';
+import timeSignature from './components/time-signature';
 
 const BPM_MIN = 40;
 const BPM_MAX = 300;
@@ -114,6 +115,14 @@ export default (state) => {
             ev.target.blur();
           },
         },
+      }),
+    ]),
+    label('.transport-sig', [
+      span('.transport-sig-label', 'Sig.'),
+      timeSignature({
+        id: 'header',
+        value: state.transport?.timeSignature ?? [4, 4],
+        onChange: (next) => dispatch(patch(['transport', 'timeSignature'], next)),
       }),
     ]),
   ]);

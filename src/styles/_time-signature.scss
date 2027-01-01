@@ -1,0 +1,61 @@
+.time-signature {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--app-input-border);
+  border-radius: var(--app-radius-control);
+  background: var(--app-input-bg);
+  box-shadow: var(--app-btn-shadow);
+  color: var(--app-input-text);
+  line-height: 1;
+  vertical-align: middle;
+  padding: 0 0.45em;
+
+  &:focus-within {
+    border-color: var(--app-border);
+  }
+
+  input {
+    appearance: none;
+    border: 0;
+    outline: none;
+    background: transparent;
+    box-shadow: none;
+    width: 1ch;
+    min-width: 1ch;
+    max-width: none;
+    margin: 0;
+    padding: 0.45em 0;
+    font: inherit;
+    text-align: center;
+    color: inherit;
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .time-signature-slash {
+    font: inherit;
+    line-height: 1;
+    opacity: 0.5;
+    pointer-events: none;
+    user-select: none;
+  }
+}
+
+// Sequencer header paints every input as its own field; keep the pair in one box.
+.workspace-inner > main > header .time-signature input {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  width: 1ch;
+  min-width: 1ch;
+  max-width: none;
+  padding: 0.45em 0;
+  text-align: center;
+  font-size: 0.85em;
+}
+
+.workspace-inner > main > header .time-signature .time-signature-slash {
+  font-size: 0.85em;
+}

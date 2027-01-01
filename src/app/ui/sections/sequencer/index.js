@@ -15,6 +15,7 @@ import measuresStrip from './measures-strip';
 import rowsView from './rows';
 import padsView from './pads';
 import rowSettings from './row-settings';
+import timeSignature from '../../components/time-signature';
 
 let rowClickTimer = null;
 
@@ -144,30 +145,10 @@ export default (state, { preview = false } = {}) => {
           },
         }),
         label('Sig.'),
-        input({
-          props: {
-            type: 'number',
-            value: state.transport?.timeSignature?.[0] ?? 4,
-          },
-          on: {
-            input: (ev) => {
-              const den = Number(state.transport?.timeSignature?.[1]) || 4;
-              dispatch(patch(['transport', 'timeSignature'], [Number(ev.target.value) || 1, den]));
-            },
-          },
-        }),
-        '/',
-        input({
-          props: {
-            type: 'number',
-            value: state.transport?.timeSignature?.[1] ?? 4,
-          },
-          on: {
-            input: (ev) => {
-              const num = Number(state.transport?.timeSignature?.[0]) || 4;
-              dispatch(patch(['transport', 'timeSignature'], [num, Number(ev.target.value) || 1]));
-            },
-          },
+        timeSignature({
+          id: preview ? 'sequencer-preview' : 'sequencer',
+          value: state.transport?.timeSignature ?? [4, 4],
+          onChange: (next) => dispatch(patch(['transport', 'timeSignature'], next)),
         }),
         label('Q'),
         input({

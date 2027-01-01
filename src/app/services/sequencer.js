@@ -360,10 +360,13 @@ const rescheduleRemainder = (state, onlyRows = null) => {
     return;
   }
 
+  // Lookahead queues cycle+1 only after 70% of the bar. A row edit before that
+  // must not pre-schedule cycle+1, or the later full lookahead stacks a second copy.
+  const nextAlreadyScheduled = latestCycle >= cycle + 1;
   for (const row of scoped) {
     cancelScheduledAfter(cutoffTime, row);
     if (rescheduleFrom < steps) scheduleCycle(state, cycle, rescheduleFrom, [row]);
-    if (drumsUi(state).cuedBar == null) {
+    if (nextAlreadyScheduled && drumsUi(state).cuedBar == null) {
       scheduleCycle(state, cycle + 1, 0, [row]);
     }
   }

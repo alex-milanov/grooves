@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2027-01-01
+
+### Added
+
+- Time signature is one box with a fixed slash, in the sequencer and the app header. Digits split across the two fields, and the value updates after the pair settles
+
+### Changed
+
+- App header is 56px tall, and the BPM and time-signature fields are larger
+- Loop record count-in clicks the time signature beat, so 7/8 gives seven eighth-note clicks. Off-beats are quieter than the downbeat
+
+### Fixed
+
+- Toggling a sequencer step while playing no longer schedules that row twice for the next cycle
+
 ## [0.28.0] - 2027-01-01
 
 ### Added

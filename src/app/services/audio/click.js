@@ -1,5 +1,5 @@
 import { context } from './graph';
-import { barSeconds, beatSeconds, beatsPerBar } from '../../util/transport-clock';
+import { barSeconds, meterBeatSeconds, meterBeatsPerBar } from '../../util/transport-clock';
 
 const scheduled = [];
 
@@ -24,8 +24,8 @@ const playTick = (when, level = 0.15) => {
 
 const scheduleClicks = (transport, startTime, endTime, { step = 'bar' } = {}) => {
   clearScheduled();
-  const interval = step === 'beat' ? beatSeconds(transport) : barSeconds(transport);
-  const barBeats = beatsPerBar(transport);
+  const interval = step === 'beat' ? meterBeatSeconds(transport) : barSeconds(transport);
+  const barBeats = meterBeatsPerBar(transport);
   if (!interval || endTime <= startTime) return clearScheduled;
 
   let t = startTime;
@@ -33,7 +33,7 @@ const scheduleClicks = (transport, startTime, endTime, { step = 'bar' } = {}) =>
   while (t < endTime - 0.001) {
     const when = t;
     const level =
-      step === 'beat' ? (index % barBeats === 0 ? 0.22 : 0.12) : index % 4 === 0 ? 0.22 : 0.12;
+      step === 'beat' ? (index % barBeats === 0 ? 0.22 : 0.08) : index % 4 === 0 ? 0.22 : 0.12;
     const delayMs = Math.max(0, (when - context.currentTime) * 1000);
     scheduled.push(
       setTimeout(() => {
@@ -51,7 +51,7 @@ const scheduleClicks = (transport, startTime, endTime, { step = 'bar' } = {}) =>
 export const scheduleBarClicks = (transport, startTime, endTime, options = {}) =>
   scheduleClicks(transport, startTime, endTime, { ...options, step: 'bar' });
 
-/** Schedule beat clicks (e.g. 4 ticks for a 4/4 count-in bar). */
+/** Schedule notated-beat clicks (7 ticks for a 7/8 count-in bar). */
 export const scheduleBeatClicks = (transport, startTime, endTime, options = {}) =>
   scheduleClicks(transport, startTime, endTime, { ...options, step: 'beat' });
 

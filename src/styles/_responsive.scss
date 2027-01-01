@@ -9,7 +9,8 @@
       justify-self: end;
     }
 
-    .site-transport .transport-bpm-label {
+    .site-transport .transport-bpm-label,
+    .site-transport .transport-sig-label {
       display: none;
     }
   }
@@ -161,7 +162,8 @@
         height: 1.5em;
       }
 
-      .transport-bpm {
+      .transport-bpm,
+      .transport-sig {
         font-size: 0.85em;
         min-width: 0;
         padding-left: 2px;
